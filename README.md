@@ -7,6 +7,8 @@
 <p><strong>Share a reel to it. It works out what the reel shows, texts you a plan, and sets it up on your Mac when you say yes.</strong></p>
 
 <p>
+<a href="https://reel-agent.lukaadzic.dev">Website</a>
+&nbsp;&middot;&nbsp;
 <a href="#set-it-up">Set it up</a>
 &nbsp;&middot;&nbsp;
 <a href="#what-keeps-you-safe">Safety</a>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#14130f"/>
+  <!-- a play button that is also a terminal prompt: ▶_ -->
+  <g transform="translate(512 512) scale(1.2) translate(-526 -512)">
+    <path d="M296 346 L296 678 L556 512 Z" fill="#f4efe4" stroke="#f4efe4" stroke-width="48" stroke-linejoin="round"/>
+    <rect x="604" y="626" width="176" height="76" rx="16" fill="#ff5a1f"/>
+  </g>
+</svg>
