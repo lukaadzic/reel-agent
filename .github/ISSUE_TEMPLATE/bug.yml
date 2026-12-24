@@ -1,0 +1,26 @@
+name: Bug report
+description: Something fails, or the agent did something it shouldn't have.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Got something past the safety checks? Please [report it privately](https://github.com/lukaadzic/instagram-reel-agent/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you sent or ran, what you expected, what you got. Leave out keys and private messages.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The last lines of `~/ReelBriefs/chat.log`, and the output of `pnpm reels status`. Read them before you paste.
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: macOS version, `node --version`, `claude --version`, and the commit you run.
+    validations:
+      required: true

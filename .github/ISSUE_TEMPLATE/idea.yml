@@ -1,0 +1,14 @@
+name: Idea
+description: Something it should be able to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you want to text it, and what should happen
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A real reel or post where this came up

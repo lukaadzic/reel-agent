@@ -1,0 +1,27 @@
+{
+  "name": "reel-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Share a reel to it, get a plan, say yes.",
+  "license": "Apache-2.0",
+  "author": "Luka Adzic",
+  "repository": "github:lukaadzic/instagram-reel-agent",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "rules": "cd rust/rules && cargo build --release --target wasm32-unknown-unknown && install -m 644 target/wasm32-unknown-unknown/release/rules.wasm rules.wasm",
+    "reels": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

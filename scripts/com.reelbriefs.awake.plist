@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keeps the Mac awake with the lid closed while it is plugged in or above 20% battery. Below that it sleeps as usual.
+     Runs as root, so the script is in here and not in a file that anyone else can edit. Install and undo: docs/setup.md -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.reelbriefs.awake</string>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>60</integer>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>batt=$(pmset -g batt)
+level=$(echo "$batt" | grep -oE '[0-9]+%' | head -1 | tr -d %)
+want=0
+case "$batt" in *"'AC Power'"*) want=1 ;; *) [ "${level:-0}" -gt 20 ] &amp;&amp; want=1 ;; esac
+now=$(pmset -g | awk '/SleepDisabled/ {print $2}')
+[ "${now:-0}" = "$want" ] || pmset -a disablesleep "$want"</string>
+  </array>
+</dict>
+</plist>

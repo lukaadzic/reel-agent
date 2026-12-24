@@ -1,0 +1,111 @@
+# Reference
+
+`./setup` does the setup, see the [README](../README.md#set-it-up). This is everything around it: how to use the agent, how it's put together, and what to do when something doesn't work.
+
+Commands are run from the project folder. `pnpm reels` lists them.
+
+## Using it
+
+In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram, and send the reel to your bot. Pasting a link works too. It answers with a plan. Reply `yes` and it does it, `skip` to drop it, or say what to change.
+
+- **Instagram photo posts** work the same way, with every slide. The exception is sharing one in an Instagram DM: that only gives the agent the first slide, because it's all Instagram sends, so copy the post's link and paste it. In a post that mixes photos and videos it sees only the cover of each video, and in a post of only videos it watches the first.
+- **`review my reels`** goes back through the newest 30 you sent, finds what never got done, and sends a short numbered list. Reply `yes` for all of it or `1 and 3` for some. What you said no to stays out.
+- **"Comment X and I'll send it"**: the agent first looks for the creator's own public copy. If there is none, it tells you what to comment, and you paste what comes back. If it has [its own Instagram account](#an-instagram-account-of-its-own), it does more: it asks you to comment, and follow if needed, from the agent's account on your phone. Then it reads the creator's DM, also when it sits in message requests, answers their bot, opens the link, and texts you a plan. After that it tells you what to undo: the comment, the follow, the chat. It sees the unfollow and confirms it.
+
+Plans expire after 24 hours. Agent runs are capped at 30 an hour.
+
+## How it's put together
+
+- Your Mac asks Telegram for new messages and Telegram holds the answer until there is one, so nothing has to reach your Mac from outside. It reads private messages from your account only, by its number and not its name.
+- While the Mac sleeps, nothing runs. Telegram keeps what you send for 24 hours and the agent picks it up when the Mac wakes.
+- Links are opened without any login, on Instagram, TikTok and YouTube Shorts only.
+- The planner reads the reel and the web. It can only open addresses from the reel, from you, from search results or on a few known sites such as GitHub, so a page can't make it send your details anywhere.
+- The planner also gets your own rules and a line on what each installed skill does, from `~/.claude`, your plugins and each project. What you already have isn't planned again.
+- What a creator sends goes through a chain. A checker with no tools looks for hidden instructions, stolen keys and fake packages, and what fails is thrown away. Then the planner reads it with web access off and writes the steps. Then the steps alone are checked again. Only then do you see them.
+- The builder runs only after a plain yes, in a fresh session that sees only the plan you were sent, with your own Claude deny rules. It leaves uncommitted work alone. If it has to stop, you get the reason and a new plan that works around it.
+
+[SECURITY.md](../SECURITY.md) has the full list of who can do what.
+
+## Files
+
+Everything it keeps is in `~/ReelBriefs`.
+
+| File | What |
+|---|---|
+| `config.json` | your settings, below |
+| `reels/<id>/` | brief, transcript and frames of each reel, as plain files |
+| `reports/` | what the builder found out |
+| `telegram.json`, `instagram.json`, `webhook.json`, `mail.json` | keys, readable only by you |
+| `chat.log`, `tunnel.log`, `ingest.log` | logs |
+
+Settings you can put in `config.json`:
+
+| Name | What | Default |
+|---|---|---|
+| `projectsDir` | the folder your projects are in | `~/Projects` |
+| `briefModel` | the Claude model that reads and plans | `sonnet` |
+| `maxFrames` | how many pictures of a reel it looks at | 32 |
+| `spamEmail` | the only address it may give a creator | none |
+| `inboxPath` | a text file of reel links to read, for example one an iPhone Shortcut writes to. Run `pnpm reels inbox` after setting it | none |
+
+## An Instagram account of its own
+
+This is for creators who only send their guide to people who comment. `pnpm reels setup instagram` walks you through it, about 15 minutes: you make a second Instagram account for the agent and get a key for it from Meta. You keep talking to the agent in Telegram, and it reads the creator's DM by itself.
+
+`pnpm reels setup sharing` adds sharing in Instagram DMs, so you can send reels to that account like to a friend. Meta only pushes shared reels to a public address, so this opens an ngrok tunnel to a small server on your Mac. It accepts only deliveries signed with your app secret, and only shares from you.
+
+- Instagram lets the agent write to you there only within 24 hours of your last message.
+- After an hour of failed deliveries Meta stops pushing reels, so the agent signs up again as soon as the Mac wakes. If a reel got lost in between, it asks you to send it again.
+
+## Guides sent by email
+
+`pnpm reels setup mail` sets it up. Every creator who asks for an email then gets an address of their own, like `you+spam-1a2b3c4d5e@gmail.com`. Mail to it lands in your normal inbox, and the agent reads links, PDFs and "confirm your email" mails that come to it.
+
+The reading is done by [a small script](../scripts/gmail.gs) in your own Google account. It can only view mail and only answers for those addresses, so your Mac never holds a key to your mailbox. To take it away again, delete the project at [script.google.com](https://script.google.com).
+
+If Gmail filters matter to you, filter on `you+spam-*`, not only on `you+spam`.
+
+## Keep it running with the lid closed
+
+This one is optional and needs your Mac password, because only an admin can change sleep. [The helper](../scripts/com.reelbriefs.awake.plist) checks the power once a minute. Plugged in or above 20% battery, the Mac stays awake with the lid closed. At 20% or less on battery it goes back to normal sleep, so it doesn't run flat in a bag.
+
+```bash
+sudo install -o root -g wheel -m 644 scripts/com.reelbriefs.awake.plist /Library/LaunchDaemons/
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.reelbriefs.awake.plist
+```
+
+Undo:
+
+```bash
+sudo launchctl bootout system/com.reelbriefs.awake
+sudo rm /Library/LaunchDaemons/com.reelbriefs.awake.plist
+sudo pmset -a disablesleep 0
+```
+
+After a restart, log in once. The agent starts at login.
+
+## Your reels in other coding agents
+
+`pnpm reels setup agents` does this for Claude Code and Codex. Anything else that speaks MCP over stdio works too: the command is `node`, the arguments are the full path to `src/cli.ts` and `mcp`. Desktop apps often start with an empty `PATH`, so give them one that has `node`, `yt-dlp`, `whisper-cli` and `claude`.
+
+The agent then has four tools, `add_reel`, `list_reels`, `get_reel` and `mark_done`, and a prompt called `work-through-new-reels`.
+
+## When something doesn't work
+
+| What you see | What to do |
+|---|---|
+| No answer to a text | `pnpm reels status`, then the last lines of `~/ReelBriefs/chat.log` |
+| "the code never arrived" | Send it to the bot you just made, not to @BotFather, then run setup again |
+| The token leaked | Send `/revoke` to @BotFather, then `pnpm reels setup telegram` with the new one |
+| In Instagram DMs it answers texts but not reels | The Meta app isn't published, or the tunnel is down. Check `~/ReelBriefs/tunnel.log`, then `pnpm reels setup sharing` |
+| "that key must open exactly one Instagram account" | Generate the key again and share only the agent's account |
+| "that key opens your own account" | Same, you shared your own account and not the agent's |
+| "I can't get this one yet" | Nothing, it tries again by itself for about a day |
+| It can't read the spam mail | `pnpm reels setup mail` |
+| "I never run that kind of command" | That's on purpose. Set that one up by hand if you trust it |
+
+After pulling a new version or changing `src/`, restart it:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.reelbriefs.chat
+```

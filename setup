@@ -1,0 +1,29 @@
+#!/bin/sh
+# Installs what is missing, then walks you through the rest. Safe to run again: it skips what is done.
+set -e
+cd "$(dirname "$0")"
+
+if [ "$(uname)" != Darwin ]; then
+  echo "This runs on a Mac only: it uses launchd to stay on and Homebrew to install things."
+  exit 1
+fi
+if ! command -v brew >/dev/null; then
+  echo "Install Homebrew from https://brew.sh first, then run ./setup again."
+  exit 1
+fi
+
+need() { command -v "$1" >/dev/null || { echo "Installing $2"; brew install --quiet "$2"; }; }
+need node node
+need pnpm pnpm
+need yt-dlp yt-dlp
+need ffmpeg ffmpeg
+need whisper-cli whisper-cpp
+need claude claude-code
+
+if [ "$(node -p 'parseInt(process.versions.node)')" -lt 26 ]; then
+  echo "This needs Node 26 or newer and found $(node --version) at $(command -v node). Update that one, then run ./setup again."
+  exit 1
+fi
+
+pnpm install --prod --frozen-lockfile --silent
+exec node src/cli.ts setup "$@"

@@ -1,0 +1,15 @@
+/.github/ @lukaadzic
+/setup @lukaadzic
+/package.json @lukaadzic
+/pnpm-lock.yaml @lukaadzic
+/REVIEW.md @lukaadzic
+/SECURITY.md @lukaadzic
+/src/chat.ts @lukaadzic
+/src/fence.ts @lukaadzic
+/src/guide.ts @lukaadzic
+/src/mail.ts @lukaadzic
+/src/page.ts @lukaadzic
+/src/webhook.ts @lukaadzic
+/scripts/ @lukaadzic
+/rust/ @lukaadzic
+/src/rules.ts @lukaadzic

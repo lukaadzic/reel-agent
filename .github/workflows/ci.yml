@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.10.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: brew install --quiet ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: sh -n setup
+
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust/rules
+    steps:
+      - uses: actions/checkout@v7
+      # rust-toolchain.toml says which Rust. The file in the repo has to be what the source builds to, byte for byte.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --check && cargo clippy --release --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo build --release --target wasm32-unknown-unknown && cmp target/wasm32-unknown-unknown/release/rules.wasm rules.wasm
+      - run: cargo install --locked kani-verifier@0.69.0 && cargo kani setup
+      - run: cargo kani -Z unstable-options -j 4 --output-format terse

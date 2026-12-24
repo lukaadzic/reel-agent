@@ -1,0 +1,5 @@
+# Pinned, so rules.wasm comes out the same everywhere and CI can compare it.
+[toolchain]
+channel = "1.97.0"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]
