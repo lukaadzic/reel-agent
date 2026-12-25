@@ -1,6 +1,6 @@
 // The quick way to reach the agent: a Telegram bot of your own. It needs no public address, because the Mac asks Telegram
 // for news and Telegram holds the answer until there is some. Only private messages from the one paired account are read.
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ApiError, deliver, loop, writeIn } from './channel.ts';
@@ -13,6 +13,8 @@ const MAX_BYTES = 4096;
 const POLL_SEC = 50;
 const TOKEN = /^\d{5,20}:[A-Za-z0-9_-]{30,64}$/;
 const PREFIX = 'tg:';
+const MAKER = 'https://reel-agent.lukaadzic.dev/api/bot';   // site/api/bot.ts
+const HELLO = /^https:\/\/t\.me\/\w{5,32}\?start=[\w-]{43}$/;
 
 interface Bot {
   token: string;
@@ -65,6 +67,28 @@ const updates = async (token: string, offset: number, timeout: number, http: Fet
 export async function checkToken(token: string, http: Fetch = fetch): Promise<string> {
   if (!TOKEN.test(token)) throw new Error('that is not a bot token, it looks like 110201543:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw');
   return String((await ask(token, 'getMe', {}, http) as { username?: string }).username);
+}
+
+// A bot of your own without @BotFather: you say hello to the setup bot, it offers to make one, and the site hands over its
+// token. The secret never leaves this process except to claim the bot, so nobody else can.
+export async function makeBot(show: (link: string) => unknown, minutes = 10, http: Fetch = fetch, everyMs = 3000): Promise<string> {
+  const secret = randomBytes(32).toString('hex');
+  let asked = false;   // whether the setup bot has written to you, so it does that once
+  const step = async () => {
+    const res = await http(MAKER, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret, asked }), redirect: 'error', signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`the site answered ${res.status}`);
+    return (await res.json()) as { link?: unknown; asked?: unknown; token?: unknown };
+  };
+  const { link } = await step();
+  if (typeof link !== 'string' || !HELLO.test(link)) throw new Error('the site sent something else than a link');
+  await show(link);
+  for (const until = Date.now() + minutes * 60_000; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, everyMs));
+    const news = await step().catch(() => null);   // a hiccup, ask again
+    if (typeof news?.token === 'string') return news.token;
+    asked ||= news?.asked === true;
+  }
+  throw new Error('no new bot showed up');
 }
 
 // Everything on the bot's profile that would otherwise be typed into @BotFather. The name stays what you called it.

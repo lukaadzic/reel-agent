@@ -26,7 +26,7 @@
 <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-3b0a20"/></a>
 </p>
 
-<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.gif" alt="A 25-second film. Saved reels pile up. One is shared instead, a plan comes back 20 seconds later, the answer is yes, and 30 seconds later the tool is installed." width="100%"/></a>
+<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.webp" alt="A 29-second film. Someone scrolls dev reels on a phone, saving each one and never using it. The next is shared to Reel Agent, a plan comes back 20 seconds later, they type yes, and 30 seconds later the tool is installed." width="100%"/></a>
 
 <sub><a href="https://reel-agent.lukaadzic.dev/#film">Watch it with sound</a></sub>
 
@@ -38,15 +38,6 @@ Dev tools get shown off in short videos, and most of them end up in a saved fold
 
 A real run, shortened. The plan came 20 seconds after the share, and the tool was installed 30 seconds after the yes.
 
-## What it does
-
-- **Watches the whole reel.** Speech, what's on screen, and the caption. Instagram photo posts too, every slide.
-- **Checks before it suggests.** It looks up the real repo or docs and compares them with the tools and rules you already have, so you don't end up with the same thing twice.
-- **Gets the gated stuff.** When a creator says "comment X and I'll send it", it first looks for a public copy. Give the agent [its own Instagram account](docs/setup.md#an-instagram-account-of-its-own) and it does most of the rest: you leave the comment, it reads their DM, answers their bot and opens the link. With `pnpm reels setup mail` it also reads guides that only come by email.
-- **Remembers.** Text `review my reels` and it goes back through everything you sent and lists what you never got to.
-- **Takes other work too.** Text it "fix the typo on my bakery site" and it hands that to Claude Code on your Mac, after your yes, and texts you when it's done. Start with `codex:` to use Codex.
-- **Works with your coding agent.** Claude Code and Codex can look up your reels through a small MCP server.
-
 ## Set it up
 
 You need a Mac with [Homebrew](https://brew.sh), a Claude account that works with Claude Code, and [Telegram](https://telegram.org). About 10 minutes, and most of that is a download.
@@ -55,7 +46,12 @@ You need a Mac with [Homebrew](https://brew.sh), a Claude account that works wit
 git clone https://github.com/lukaadzic/reel-agent.git && cd reel-agent && ./setup
 ```
 
-It installs what's missing (Node, pnpm, yt-dlp, ffmpeg, whisper.cpp and Claude Code) and downloads the speech models, about 600 MB. Then you do one thing: send `/newbot` to @BotFather in Telegram (that's Telegram's own account for making bots), paste the token it gives you, and tap Start on the link in your terminal. Setup gives the bot its picture, description and menu. That bot is your agent. Share a reel to it and you're going.
+It installs what's missing (Node, pnpm, yt-dlp, ffmpeg, whisper.cpp and Claude Code) and downloads the speech models, about 600 MB. Then it shows you a code to scan with your phone:
+
+1. Tap **Start**, then **Make my bot**, then **Create**. Call it whatever you like. It belongs to your Telegram account.
+2. Scan the second code and tap **Start**, so your bot knows you.
+
+Share a reel to it and you're going. There's no token to copy and nothing to fill in, and its picture, description and menu are already set. Prefer to make the bot yourself? [That works too](docs/setup.md#the-bot).
 
 You don't need a second Instagram account, a developer account or a server. These are extras, for when you want them:
 
@@ -67,6 +63,15 @@ You don't need a second Instagram account, a developer account or a server. Thes
 | `pnpm reels setup agents` | Your reels in Claude Code and Codex | 10 sec |
 
 If something goes wrong, fix it and run `./setup` again. It skips what's done and picks up where it stopped. `pnpm reels status` shows where you are, and `pnpm reels off` stops everything and deletes the keys. Leave the folder where it is, the agent runs from there.
+
+## What it does
+
+- **Watches the whole reel.** Speech, what's on screen, and the caption. Instagram photo posts too, every slide.
+- **Checks before it suggests.** It looks up the real repo or docs and compares them with the tools and rules you already have, so you don't end up with the same thing twice.
+- **Gets the gated stuff.** When a creator says "comment X and I'll send it", it first looks for a public copy. Give the agent [its own Instagram account](docs/setup.md#an-instagram-account-of-its-own) and it does most of the rest: you leave the comment, it reads their DM, answers their bot and opens the link. With `pnpm reels setup mail` it also reads guides that only come by email.
+- **Remembers.** Text `review my reels` and it goes back through everything you sent and lists what you never got to.
+- **Takes other work too.** Text it "fix the typo on my bakery site" and it hands that to Claude Code on your Mac, after your yes, and texts you when it's done. Start with `codex:` to use Codex.
+- **Works with your coding agent.** Claude Code and Codex can look up your reels through a small MCP server.
 
 ## How it works
 
@@ -90,7 +95,7 @@ flowchart LR
     end
 ```
 
-Everything runs on your Mac, and there's no server in the middle. It asks Telegram for your messages, so nothing on your Mac is open to the internet, unless you add sharing in Instagram DMs. Speech is transcribed locally, and Claude does the reading and planning.
+Everything runs on your Mac. My website helps once, to make your Telegram bot, and your messages never go through it. The Mac asks Telegram for your messages, so nothing on your Mac is open to the internet, unless you add sharing in Instagram DMs. Speech is transcribed locally, and Claude does the reading and planning.
 
 The first three steps happen on your Mac, the last one is Claude. Timed on an M4 Pro:
 
@@ -114,19 +119,20 @@ No agent that reads the internet is unhackable, so read the steps before you say
 - The Mac has to be awake and online. There's a [small helper](docs/setup.md#keep-it-running-with-the-lid-closed) that keeps it awake with the lid closed.
 - It can only open public posts. A reel from a private account won't work.
 - It can't comment on a creator's post, follow, unfollow or delete a chat, because Meta's API doesn't offer that. It asks you to do those and tells you what to undo after.
-- Setup through Telegram is new. If something trips you up, [open an issue](https://github.com/lukaadzic/reel-agent/issues).
 - Work you text it is only as careful as the coding agent doing it, and that one can open web pages. Codex gets no internet and can only change files in one project, so anything with a commit or an install goes to Claude.
 - Some pages want proof that a person is looking. It doesn't try to get around that, it sends you the link.
 
 ## Contributing
 
-Contributions are welcome, and you don't need any accounts, keys or models to start:
+It's new, and there's a lot left to build. Pick one of the [good first issues](https://github.com/lukaadzic/reel-agent/contribute), or tell me [what broke or what's missing](https://github.com/lukaadzic/reel-agent/issues/new/choose). You don't need any accounts, keys or models to start:
 
 ```bash
 pnpm install && pnpm test
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code, [good places to start](CONTRIBUTING.md#good-places-to-start) and the rules that keep the agent safe. Found a way past the safety checks? Please [report it privately](SECURITY.md#reporting).
+[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code and the rules that keep the agent safe. Found a way past the safety checks? Please [report it privately](SECURITY.md#reporting).
+
+If it saved you a reel from the saved folder, a star helps other people find it.
 
 ## License
 

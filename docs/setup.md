@@ -20,6 +20,18 @@ In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram, and send the r
 
 Plans expire after 24 hours. Agent runs are capped at 30 an hour.
 
+## The bot
+
+Setup makes your Telegram bot through [@ReelAgentSetupBot](https://t.me/ReelAgentSetupBot), using [a feature Telegram has for this](https://core.telegram.org/bots/features#managed-bots). You say hello to it, it sends you a button, and you tap Create. The bot belongs to your account, and only you can open it. Your Mac then picks up the bot's token from the website, with a secret only your Mac knows. The website stores nothing, and the code for it is [one short file](../site/api/bot.ts).
+
+The catch is that Telegram lets a bot like that ask for the tokens of the bots it made, also later. [SECURITY.md](../SECURITY.md#known-weak-spots) says what someone could do with one. If you'd rather not rely on me for that, make the bot yourself:
+
+1. In Telegram, open @BotFather and send `/newbot`.
+2. Give it any name, and a username that ends in `bot`.
+3. Run `pnpm reels setup telegram` and paste the token when it asks.
+
+To change over later, do the same and delete the old bot in @BotFather.
+
 ## How it's put together
 
 - Your Mac asks Telegram for new messages and Telegram holds the answer until there is one, so nothing has to reach your Mac from outside. It reads private messages from your account only, by its number and not its name.
@@ -102,6 +114,8 @@ The agent then has four tools, `add_reel`, `list_reels`, `get_reel` and `mark_do
 |---|---|
 | No answer to a text | `pnpm reels status`, then the last lines of `~/ReelBriefs/chat.log` |
 | "the code never arrived" | Open the link from setup and tap Start, or send the code to the bot you just made, not to @BotFather. Then run setup again for a new one |
+| "no new bot showed up" | It waits 10 minutes, and the code only works for that one run. Run `pnpm reels setup telegram` again, or [make the bot yourself](#the-bot) |
+| Telegram says you have too many bots | Delete one with `/deletebot` in @BotFather, then run setup again |
 | The token leaked | Send `/revoke` to @BotFather, then `pnpm reels setup telegram` with the new one |
 | In Instagram DMs it answers texts but not reels | The Meta app isn't published, or the tunnel is down. Check `~/ReelBriefs/tunnel.log`, then `pnpm reels setup sharing` |
 | "that key must open exactly one Instagram account" | Generate the key again and share only the agent's account |

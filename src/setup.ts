@@ -14,7 +14,7 @@ import { call, connect, readAccount } from './instagram.ts';
 import { mailScript, newAddress, readMail, readMailbox, SCRIPT_URL, writeMailbox } from './mail.ts';
 import { cliPath, DOMAIN, findOnPath, goLive, startChat, startIngest, TOOLS } from './service.ts';
 import { home, loadConfig, saveConfig } from './store.ts';
-import { checkToken, dress, newCode, ownerChat, pair, readBot, startLink } from './telegram.ts';
+import { checkToken, dress, makeBot, newCode, ownerChat, pair, readBot, startLink } from './telegram.ts';
 import { readHook } from './webhook.ts';
 
 export interface Io {
@@ -134,19 +134,56 @@ async function sayHi(io: Io): Promise<void> {
   if (!await until(io, `waiting for your hi to @${username}`, 5, () => !!readAccount()?.ownerId)) throw new Error(`nothing arrived from @${owner}`);
 }
 
-async function telegram(io: Io): Promise<void> {
-  io.say(`You share reels to a Telegram bot that is only yours. On your phone or this Mac:
+// macOS draws the code itself. One character is two modules high, black on white whatever the terminal's colors are.
+const QR = `function run([text]) {
+  ObjC.import('CoreImage'); ObjC.import('AppKit');
+  const f = $.CIFilter.filterWithName('CIQRCodeGenerator');
+  f.setValueForKey($(text).dataUsingEncoding($.NSUTF8StringEncoding), 'inputMessage');
+  const img = $.NSBitmapImageRep.alloc.initWithCIImage(f.outputImage), n = img.pixelsWide, rows = [];
+  for (let y = 0; y < n; y++) { let row = ''; for (let x = 0; x < n; x++) row += img.colorAtXY(x, y).brightnessComponent < 0.5 ? '1' : '0'; rows.push(row); }
+  return rows.join('\\n');
+}`;
+export async function qr(text: string): Promise<string> {
+  const { stdout } = await run('osascript', ['-l', 'JavaScript', '-e', QR, text]);
+  const rows = stdout.trim().split('\n').map((r) => `00${r}00`);
+  const blank = '0'.repeat(rows[0].length);
+  const all = [blank, ...rows, blank, ...(rows.length % 2 ? [blank] : [])];
+  const lines: string[] = [];
+  for (let y = 0; y < all.length; y += 2) lines.push(`  \x1b[30;107m${[...all[y]].map((a, x) => ' ▄▀█'[Number(a) * 2 + Number(all[y + 1][x])]).join('')}\x1b[0m`);
+  return lines.join('\n');
+}
+
+// Telegram is mostly on the phone and this is on the Mac, so every link comes as a code to scan too.
+const showLink = async (io: Io, link: string) => io.say(`\n${await qr(link).then((code) => `${code}\n\n`, () => '')}  ${styleText('bold', link)}\n`);
+
+async function newBot(io: Io): Promise<string> {
+  try {
+    return await makeBot(async (link) => {
+      io.say('\nScan this with your phone, or open the link if Telegram is on this Mac. Tap Start, then the button it sends you, then Create.');
+      await showLink(io, link);
+      io.progress('  waiting for your bot');
+    }).finally(() => io.progress(''));
+  } catch (err) {
+    io.say(`That didn't work (${err instanceof Error ? err.message : 'unknown'}), so make the bot by hand:
 
   1. In Telegram, open @BotFather and send /newbot.
   2. Give it any name, and a username that ends in bot.
   3. It answers with a token. Copy it.
 `);
-  const token = await io.secret('Paste the token:');
+    return io.secret('Paste the token:');
+  }
+}
+
+async function telegram(io: Io): Promise<void> {
+  io.say('You share reels to a Telegram bot that is only yours.');
+  const token = await io.secret("Press Enter and I'll make it. Or paste a token, if you made one with @BotFather:") || await newBot(io);
   const username = await checkToken(token);
   const refused = await dress(token);
   io.say(refused.length ? `\nTelegram didn't take the ${refused.join(', ')}. The bot works without it.` : '\nGave your bot its picture, description and menu.');
   const code = newCode();
-  io.say(`\nNow open this link and tap Start, so it knows you:\n\n  ${styleText('bold', startLink(username, code))}\n\nTelegram on another device? Open @${username} there and send it ${styleText('bold', code)}.`);
+  io.say('\nNow scan or open this one and tap Start, so it knows you:');
+  await showLink(io, startLink(username, code));
+  io.say(`Doesn't open? Send ${styleText('bold', code)} to @${username}.`);
   await pair(token, username, code);
   await startChat();
   await startIngest();
@@ -277,7 +314,7 @@ async function agents(io: Io): Promise<void> {
 interface Part { name: string; title: string; minutes: string; optional?: true; done: () => boolean | Promise<boolean>; run: (io: Io) => Promise<void> }
 export const PARTS: Part[] = [
   { name: 'tools', title: 'Tools and speech models', minutes: '5 min', done: async () => !missingTools().length && !missingModels().length && fs.existsSync(loadConfig().projectsDir) && await signedIn(), run: tools },
-  { name: 'telegram', title: 'A chat with your agent', minutes: '2 min', done: () => !!readBot() || !!readAccount()?.ownerId, run: telegram },
+  { name: 'telegram', title: 'A chat with your agent', minutes: '1 min', done: () => !!readBot() || !!readAccount()?.ownerId, run: telegram },
   { name: 'instagram', title: 'An Instagram account of its own, for guides creators only send by DM', minutes: '15 min', optional: true, done: () => !!readAccount()?.ownerId, run: instagram },
   { name: 'sharing', title: 'Sharing reels to it in Instagram DMs', minutes: '5 min', optional: true, done: () => !!readHook()?.callback, run: sharing },
   { name: 'mail', title: 'Guides sent by email', minutes: '3 min', optional: true, done: () => !!readMailbox()?.url, run: mail },

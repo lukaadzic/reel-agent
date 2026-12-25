@@ -20,7 +20,7 @@ To try the video part on a real reel, run `node scripts/try-reel.ts <reel url>`.
 
 ## Good places to start
 
-Each of these is a real gap. Open an issue first if you want to talk it through.
+Each of these is a real gap and has [an issue](https://github.com/lukaadzic/reel-agent/issues?q=is%3Aopen+label%3A%22help+wanted%22). Say there that you're on it, so two people don't do the same.
 
 | What | Where | You'll need |
 |---|---|---|
@@ -54,6 +54,7 @@ flowchart LR
 | `rust/rules`, `src/rules.ts` | commands that never run, addresses that may be opened, and the proofs |
 | `src/setup.ts`, `src/service.ts` | `./setup` and the background jobs |
 | `src/mcp.ts` | the server for coding agents |
+| `site` | the website, and `site/api/bot.ts`, which makes people's Telegram bots during setup |
 
 ## Rules for every PR
 

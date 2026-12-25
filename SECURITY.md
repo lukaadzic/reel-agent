@@ -33,6 +33,7 @@ This agent reads what strangers publish and can run commands on your Mac. That's
 - While Claude does work you texted, it can read a web page or a file with bad instructions in it, with your rights on the Mac. It's told to ignore them, risky commands are blocked, and that's all there is. If you paste someone else's words into a task, read what comes back before you say yes.
 - Anyone who gets into your Telegram account can talk to your agent as you, and so have work done on your Mac, and the same goes for Instagram if you use it there. Turn on two-step login for them.
 - Telegram can read what you and your bot write, because chats with bots aren't end-to-end encrypted. Whoever gets the bot's token can read it too and write to you as the bot, but can't give the agent orders.
+- If setup made your bot, it was made through Reel Agent Setup, a bot I run, and Telegram lets that one ask for your bot's token at any time. The website does it once, for the Mac that asked, and stores nothing. You have to trust that, and that nobody breaks into it. If you don't want to, [make the bot yourself](docs/setup.md#the-bot), it takes two minutes.
 - Your messages and the text and pictures of your reels go to Anthropic's Claude. Work you give to Codex goes to OpenAI.
 
 ## Reporting
