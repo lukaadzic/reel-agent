@@ -26,7 +26,7 @@
 <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-3b0a20"/></a>
 </p>
 
-<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.webp" alt="A 30-second film, recorded on a real phone. Dev reels scroll by. One about a command called cowsay is shared to Reel Agent, a plan comes back 17 seconds later, the owner types yes, and 13 seconds later it is installed and running on the Mac." width="100%"/></a>
+<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.webp" alt="A 30-second film. A wall of saved dev reels goes by. One about making your terminal look good is shared from a phone to Reel Agent, which watches it and texts back a plan in three steps. The owner types yes, and the plain terminal on the Mac turns into the colorful one from the reel. For another reel it says to skip it." width="100%"/></a>
 
 <sub><a href="https://reel-agent.lukaadzic.dev/#film">Watch it with sound</a></sub>
 
