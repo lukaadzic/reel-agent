@@ -20,7 +20,7 @@
 
 <p>
 <a href="https://github.com/lukaadzic/reel-agent/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukaadzic/reel-agent/actions/workflows/ci.yml/badge.svg"/></a>
-<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-free%20to%20use%2C%20not%20to%20sell-3b0a20"/></a>
+<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-3b0a20"/></a>
 <a href="SECURITY.md#what-is-proved"><img alt="Safety rules proved with Kani" src="https://img.shields.io/badge/safety%20rules-proved%20with%20Kani-3b0a20"/></a>
 <img alt="Platform" src="https://img.shields.io/badge/platform-macOS-3b0a20"/>
 <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-3b0a20"/></a>
@@ -145,6 +145,6 @@ If it saved you a reel from the saved folder, a star helps other people find it.
 
 ## License
 
-Use it, change it and share it, for free, at work too. You can't sell it, or a service that's mostly it. That's [Apache 2.0 with the Commons Clause](LICENSE), copyright Luka Adzic.
+Reel Agent is open source under [Apache 2.0](LICENSE). Use it, change it and share it, at work too. Keep the license and my copyright with it.
 
 Not affiliated with Instagram, Meta, Telegram, TikTok or YouTube.

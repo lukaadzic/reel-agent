@@ -70,4 +70,4 @@ Commit messages are short, lowercase summaries, for example `photo posts work no
 
 ## Who owns what
 
-Reel Agent is [free to use, but not to sell](README.md#license). What you write stays yours. By opening a pull request you let me, Luka Adzic, use it in Reel Agent and license it to others on any terms, for good and at no cost.
+What you write stays yours. By opening a pull request you share it under the same license as the rest, [Apache 2.0](LICENSE). There's nothing to sign.
