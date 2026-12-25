@@ -10,8 +10,12 @@ This agent reads what strangers publish and can run commands on your Mac. That's
 | Checker | yes | no | no |
 | Planner, for what a creator sent | yes, after the check | no | no |
 | Builder | only what its own steps open | yes | yes, after your yes and with your Claude deny rules |
+| Claude, for work you text it | what it opens while working | yes | yes, after your yes and with your Claude deny rules |
+| Codex, for work you text it | what's in the project | cached search only | one project, no keys, no internet from the shell |
 
 - Every set of steps goes past the checker before you see it, whatever it came from. A link you paste yourself counts as yours: the planner opens it like a page from a reel.
+- Work you text it starts from your own words. No reel, DM or page goes into it, and you see the task word for word before you say yes. A reel can't start one. It won't work on its own folder, and `stop` ends what's running.
+- Codex doesn't know your Claude deny rules, so it runs in its own sandbox: it writes only in the project, can't read `.env`, `~/.ssh` or the agent's keys, and every command goes past the same list. Your Codex config and its MCP servers are left out.
 - Code opens the links creators send, not a model. It only connects to public addresses over https. Pages built by scripts open in a hidden Chrome with an empty profile that has none of your logins.
 - PDFs are never opened on your Mac. The model reads them.
 - Each creator who asks for an email gets their own random address. The script in your Google account can only view mail, and only answers for those addresses.
@@ -26,9 +30,10 @@ This agent reads what strangers publish and can run commands on your Mac. That's
 - Rules it adds in plain words, the lines that start with "- ", are shown to you but not held against that list. They may well say to keep `.env` out of git.
 - If your home network has IPv6, your devices have addresses that look public. A link could point at one. It would still need to answer over https with a certificate for the name in the link.
 - The builder runs real installers with your rights. What a package does once it's installed is outside this project.
-- Anyone who gets into your Telegram account can talk to your agent as you, and the same goes for Instagram if you use it there. Turn on two-step login for them.
+- While Claude does work you texted, it can read a web page or a file with bad instructions in it, with your rights on the Mac. It's told to ignore them, risky commands are blocked, and that's all there is. If you paste someone else's words into a task, read what comes back before you say yes.
+- Anyone who gets into your Telegram account can talk to your agent as you, and so have work done on your Mac, and the same goes for Instagram if you use it there. Turn on two-step login for them.
 - Telegram can read what you and your bot write, because chats with bots aren't end-to-end encrypted. Whoever gets the bot's token can read it too and write to you as the bot, but can't give the agent orders.
-- Your messages and the text and pictures of your reels go to Anthropic's Claude.
+- Your messages and the text and pictures of your reels go to Anthropic's Claude. Work you give to Codex goes to OpenAI.
 
 ## Reporting
 

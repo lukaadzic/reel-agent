@@ -25,6 +25,7 @@ To try the video part on a real reel, run `node scripts/try-reel.ts <reel url>`.
 | `src/telegram.ts`, `src/instagram.ts`, `src/webhook.ts` | messages in and out, `src/channel.ts` is what they share |
 | `src/media.ts`, `src/ingest.ts`, `src/brief.ts` | from a link to a written brief |
 | `src/chat.ts` | the conversation, the planner and the builder |
+| `src/task.ts` | work you ask for by text, and the sandbox around Codex |
 | `src/guide.ts`, `src/mail.ts`, `src/page.ts` | what creators send, and the check on it |
 | `src/fence.ts` | the hooks on the planner's web tools and the builder's shell |
 | `rust/rules`, `src/rules.ts` | commands that never run, addresses that may be opened, and the proofs |

@@ -11,6 +11,10 @@ In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram, and send the r
 - **Instagram photo posts** work the same way, with every slide. The exception is sharing one in an Instagram DM: that only gives the agent the first slide, because it's all Instagram sends, so copy the post's link and paste it. In a post that mixes photos and videos it sees only the cover of each video, and in a post of only videos it watches the first.
 - **`review my reels`** goes back through the newest 30 you sent, finds what never got done, and sends a short numbered list. Reply `yes` for all of it or `1 and 3` for some. What you said no to stays out.
 - **"Comment X and I'll send it"**: the agent first looks for the creator's own public copy. If there is none, it tells you what to comment, and you paste what comes back. If it has [its own Instagram account](#an-instagram-account-of-its-own), it does more: it asks you to comment, and follow if needed, from the agent's account on your phone. Then it reads the creator's DM, also when it sits in message requests, answers their bot, opens the link, and texts you a plan. After that it tells you what to undo: the comment, the follow, the chat. It sees the unfollow and confirms it.
+- **Other work**: text what you want done, like "fix the typo on my bakery site and push it". It writes the task down, and after your `yes` Claude Code does it on your Mac and texts you the result. It only commits, pushes, deploys or deletes when the task says so. In the middle of a talk about a reel, start with `task:` or `claude:` if it takes your message the wrong way.
+  - `codex:` in front gives it to Codex, if you have it installed and signed in. Codex has no internet there and only changes files in one project, so commits, pushes and installs go to Claude.
+  - Up to three tasks run next to each other, one per project and an hour each at most. You can keep sending reels. Ask "how's it going?" to see what's running, and `stop` ends it. What it had already changed stays.
+  - It uses the project names in `projectsDir`. It won't work on its own folder while it runs from there.
 
 Plans expire after 24 hours. Agent runs are capped at 30 an hour.
 
@@ -50,7 +54,7 @@ Settings you can put in `config.json`:
 
 ## An Instagram account of its own
 
-This is for creators who only send their guide to people who comment. `pnpm reels setup instagram` walks you through it, about 15 minutes: you make a second Instagram account for the agent and get a key for it from Meta. You keep talking to the agent in Telegram, and it reads the creator's DM by itself.
+This is for creators who only send their guide to people who comment. `pnpm reels setup instagram` walks you through it, about 15 minutes: you make a second Instagram account for the agent and get a key for it from Meta. You keep talking to the agent in Telegram, and it reads the creator's DM by itself. The comment and the follow stay with you, because Meta's API can't do those on someone else's post.
 
 `pnpm reels setup sharing` adds sharing in Instagram DMs, so you can send reels to that account like to a friend. Meta only pushes shared reels to a public address, so this opens an ngrok tunnel to a small server on your Mac. It accepts only deliveries signed with your app secret, and only shares from you.
 

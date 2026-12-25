@@ -3,13 +3,14 @@ import { spawn } from 'node:child_process';
 export function run(
   cmd: string,
   args: string[],
-  opts: { cwd?: string; timeoutMs?: number; input?: string } = {},
+  opts: { cwd?: string; timeoutMs?: number; input?: string; signal?: AbortSignal } = {},
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
       shell: false,
       timeout: opts.timeoutMs ?? 5 * 60_000,
+      signal: opts.signal,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';

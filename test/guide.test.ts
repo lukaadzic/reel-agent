@@ -265,7 +265,7 @@ test('the guide is planned without web access, and a stranger is named as one', 
   fs.writeFileSync(path.join(process.env.REELS_HOME!, 'reels', 'AAA', 'brief.md'), 'the brief');
   const got: { brief: string; links: string[] | null }[] = [];
   const plan = { title: 'x', where: '', steps: [{ what: 'Install it', command: 'npm i x', lines: null }], source: null, caution: null };
-  const chat = new Chat({ plan: async (i: Parameters<ChatDeps['plan']>[0]) => (got.push(i), { overlap: '', message: 'Worth it.', stands: false, plan, gate: null }), check: async (steps: string) => (checked.push(steps), verdict), now: () => now } as unknown as ChatDeps);
+  const chat = new Chat({ plan: async (i: Parameters<ChatDeps['plan']>[0]) => (got.push(i), { overlap: '', message: 'Worth it.', task: false, stands: false, plan, gate: null }), check: async (steps: string) => (checked.push(steps), verdict), now: () => now } as unknown as ChatDeps);
   ask();
   dms = [them('Here', link('https://x.dev/g'))];
   await run(deps(move('got it', 'https://x.dev/g')));
@@ -287,7 +287,7 @@ test('steps that fail the second check are dropped, so a yes has nothing to run'
   let built = 0;
   const chat = new Chat({
     addReel: async () => ({ ok: true, meta: { ...newMeta('AAA', '', new Date(now)), status: 'ready' }, brief: '' }),
-    plan: async () => ({ overlap: '', message: 'Worth it.', stands: true, plan, gate: null }),
+    plan: async () => ({ overlap: '', message: 'Worth it.', task: false, stands: true, plan, gate: null }),
     check: async () => ({ why: 'The package name imitates a known one.', ok: false }), build: async () => (built++, { ok: true, message: '' }), now: () => now,
   } as unknown as ChatDeps);
   const say = (text: string) => fs.appendFileSync(path.join(chatDir(), 'in.jsonl'), `${JSON.stringify({ id: `i${n++}`, chat: 'owner-1', ts: ++now, text })}\n`);

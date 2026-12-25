@@ -50,8 +50,9 @@ It goes something like this:
 
 - **Watches the whole reel.** Speech, what's on screen, and the caption. Instagram photo posts too, every slide.
 - **Checks before it suggests.** It looks up the real repo or docs and compares them with the tools and rules you already have, so you don't end up with the same thing twice.
-- **Gets the gated stuff.** When a creator says "comment X and I'll send it", it first looks for a public copy. Give the agent [its own Instagram account](docs/setup.md#an-instagram-account-of-its-own) and it handles the rest too: you leave the comment, it reads their DM, answers their bot, opens the link, and reads the email if they only send it by email.
+- **Gets the gated stuff.** When a creator says "comment X and I'll send it", it first looks for a public copy. Give the agent [its own Instagram account](docs/setup.md#an-instagram-account-of-its-own) and it does most of the rest: you leave the comment, it reads their DM, answers their bot and opens the link. With `pnpm reels setup mail` it also reads guides that only come by email.
 - **Remembers.** Text `review my reels` and it goes back through everything you sent and lists what you never got to.
+- **Takes other work too.** Text it "fix the typo on my bakery site" and it hands that to Claude Code on your Mac, after your yes, and texts you when it's done. Start with `codex:` to use Codex.
 - **Works with your coding agent.** Claude Code and Codex can look up your reels through a small MCP server.
 
 ## Set it up
@@ -84,19 +85,19 @@ flowchart LR
     G["creator's DM or email"] --> C["checker<br/>no tools"]
     C --> Q["planner<br/>web off"]
     Q --> V["checker<br/>steps only"]
-    P --> Y{"your yes"}
-    V --> Y
+    P --> V
+    V --> Y{"your yes"}
     Y --> B["builder<br/>your Mac"]
 ```
 
-Everything runs on your Mac. It asks Telegram for your messages, so nothing on your Mac is open to the internet. Speech is transcribed locally, and Claude does the reading and planning. There's no server of mine in the middle.
+Everything runs on your Mac. It asks Telegram for your messages, so nothing on your Mac is open to the internet, unless you add sharing in Instagram DMs. Speech is transcribed locally, and Claude does the reading and planning. There's no server of mine in the middle.
 
 ## What keeps you safe
 
 Reels, DMs, emails and web pages are written by strangers, and some of them will try things. So the agent that reads them can't touch your Mac, and the agent that can touch your Mac never reads them.
 
-- **Only you give orders.** It listens to one Telegram account, the one that sent the code from your terminal. Text you forward from someone else doesn't count as yours. It reads a creator's DM only if you sent it their reel, and only for a day.
-- **Nothing runs without your yes.** You see every step first, and the builder gets exactly what you saw.
+- **Only you give orders.** It listens to one Telegram account, the one that sent the code from your terminal, and to your own Instagram account if you set that up. Text you forward from someone else doesn't count as yours. It reads a creator's DM only if you sent it their reel, and only for a day.
+- **Nothing runs without your yes.** You see every step first, and the builder gets exactly what you saw. The same goes for work you ask for yourself.
 - **Steps are checked before you see them**, by a model that does nothing else and can only say pass or fail. What a creator sends the agent is checked once more, when it comes in. What fails is thrown away.
 - **Some commands are refused**, even if you say yes. That covers downloads piped into a shell, admin rights, and anything near your keys, in the steps you see and in what the builder types. These rules, and the ones for which links may be opened, are written in Rust and [proved with Kani](SECURITY.md#what-is-proved).
 - **Your details stay yours.** It never sends a phone number or money, and the only email address it gives out is your spam one.
@@ -108,7 +109,9 @@ No agent that reads the internet is unhackable, so read the steps before you say
 - Mac only. It uses launchd to stay on.
 - The Mac has to be awake and online. There's a [small helper](docs/setup.md#keep-it-running-with-the-lid-closed) that keeps it awake with the lid closed.
 - It can only open public posts. A reel from a private account won't work.
-- With its own Instagram account it still can't comment, follow, unfollow or delete a chat, because Meta's API doesn't offer that. It asks you to do those and tells you what to undo after.
+- It can't comment on a creator's post, follow, unfollow or delete a chat, because Meta's API doesn't offer that. It asks you to do those and tells you what to undo after.
+- Setup through Telegram is new and I use the agent through Instagram DMs myself. If something trips you up, [open an issue](https://github.com/lukaadzic/instagram-reel-agent/issues).
+- Work you text it is only as careful as the coding agent doing it, and that one can open web pages. Codex gets no internet and can only change files in one project, so anything with a commit or an install goes to Claude.
 - Some pages want proof that a person is looking. It doesn't try to get around that, it sends you the link.
 
 ## Contributing

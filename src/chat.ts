@@ -1,4 +1,5 @@
 // The conversation: telegram.ts, instagram.ts and webhook.ts put your messages in in.jsonl, and the first two deliver the files in out/.
+// Work you ask for in your own words goes another way, see task.ts: no stranger's words are involved, and it still waits for your yes.
 // Two agents, never one: the planner reads strangers' content and can only look things up on the web;
 // the builder can change this Mac, runs only after your "yes", and sees only the plan you were shown.
 import fs from 'node:fs';
@@ -16,6 +17,8 @@ import { askForGuide, checkWithClaude, dropErrand, readGuide, takeNews } from '.
 import type { Check } from './guide.ts';
 import { forbidden } from './rules.ts';
 import { home, listMetas, loadConfig, readMeta, writeMeta } from './store.ts';
+import { askCodex, isOwnFolder, isTask, ROUTER_PROMPT, TASK_MS, TaskReply, taskText, WORKER_PROMPT } from './task.ts';
+import type { Task } from './task.ts';
 import { parseReelUrl } from './url.ts';
 import type { ProjectEntry } from './types.ts';
 
@@ -27,6 +30,9 @@ const MAX_REVIEW = 30;
 const LOST_AFTER_MS = 3 * 60_000;
 // Stands in for a reel id when the conversation is about all of them.
 const ALL = '*';
+// And this when it is about work you asked for yourself.
+const TASK = '#task';
+const MAX_TASKS = 3;
 
 // Control, zero-width and right-to-left characters could make a step read differently from what runs.
 const plain = (max: number) => z.string().max(max).refine((s) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s), 'hidden characters');
@@ -42,12 +48,14 @@ export type Plan = z.infer<typeof Plan>;
 // Something the creator only sends to people who comment or follow.
 const Gate = z.object({ keyword: plain(60).min(1), follow: z.boolean(), handle: plain(40).nullable() });
 // overlap comes first so the check is done before the answer is written. It is not sent to you.
+// task: you asked for work that has nothing to do with the reel. It only sends your own words on, so a stranger gains nothing by setting it.
 // stands: you only asked something, and the plan already on your screen is still the one to say yes to.
-const PlannerReply = z.object({ overlap: z.string().max(1500), message: z.string().max(700), stands: z.boolean(), plan: Plan.nullable(), gate: Gate.nullable() });
+const PlannerReply = z.object({ overlap: z.string().max(1500), message: z.string().max(700), task: z.boolean(), stands: z.boolean(), plan: Plan.nullable(), gate: Gate.nullable() });
 export type PlannerReply = z.infer<typeof PlannerReply>;
 const ReviewReply = z.object({
   overlap: z.string().max(6000),
   message: z.string().max(700),
+  task: z.boolean(),
   stands: z.boolean(),
   items: z.array(z.object({ reels: z.array(z.string()).min(1), why: plain(200), plan: Plan })).max(5),
 });
@@ -57,7 +65,8 @@ export type BuilderReply = z.infer<typeof BuilderReply>;
 
 export interface Incoming { id: string; chat: string; text: string; ts: number; shared: string | null; caption: string | null; unreadable: boolean; hidden: boolean }
 interface Item { plan: Plan; reels: string[] }
-interface OpenPlan { items: Item[]; reelId: string; chat: string; shownAt: number }
+interface OpenPlan { items: Item[]; reelId: string; chat: string; shownAt: number; task?: Task }
+interface Job extends Task { id: string; chat: string; at: number }
 interface State {
   offset: number;                                  // bytes of in.jsonl already handled
   seen: string[];                                  // recent message ids
@@ -67,8 +76,9 @@ interface State {
   hidden: { id: string; chat: string; at: number }[];   // empty messages whose content may still arrive
   runs: number[];                                  // start times of agent runs in the last hour
   busy: { chat: string; what: string } | null;     // set while a build runs, so a crash is never repeated
+  jobs: Job[];                                     // your tasks that are running, next to everything else
 }
-const EMPTY: State = { offset: 0, seen: [], open: [], waiting: [], hidden: [], history: [], runs: [], busy: null };
+const EMPTY: State = { offset: 0, seen: [], open: [], waiting: [], hidden: [], history: [], runs: [], busy: null, jobs: [] };
 
 interface Context {
   rules: string; history: State['history']; projects: ProjectEntry[]; installed: string[];
@@ -81,6 +91,8 @@ export interface ChatDeps {
   review: (input: Context & { reels: string; status: string }) => Promise<ReviewReply>;
   check: (steps: string) => Promise<Check>;
   build: (plan: Plan, cwd: string, report: string) => Promise<BuilderReply>;
+  route: (input: Pick<Context, 'history' | 'projects'> & { running: string[] }) => Promise<TaskReply>;
+  work: (task: Task, cwd: string, signal: AbortSignal) => Promise<BuilderReply>;
   now: () => number;
 }
 
@@ -125,14 +137,16 @@ export function parseIncoming(line: string): Incoming | null {
   }
 }
 
-export type Intent = { kind: 'reel'; url: string } | { kind: 'yes'; pick: number[] | null } | { kind: 'no' | 'review' | 'talk' };
+export type Intent = { kind: 'reel'; url: string } | { kind: 'yes'; pick: number[] | null } | { kind: 'no' | 'review' | 'task' | 'talk' };
 
 // "yes" must be the whole message, in as many words as you like ("yes proceed"). "yes but only for X" changes the plan, so it goes back to the planner.
 const YES = /^(?:(?:y|yes|yep|yeah|yup|go|go ahead|go for it|proceed|do it|set it up|install it|sounds good|ok|okay|sure|👍|(?:do )?(?:all|both)(?: of them)?)(?:[\s,.!]+please)?(?:[\s,.!]+|$))+$/iu;
 // "1 and 3" picks from a numbered list.
 const PICK = /^(?:yes|ok|okay|do|just|only|[\s,])*#?\d{1,2}(?:(?:\s*(?:,|and|&|\+)\s*)+#?\d{1,2})*(?:\s+please)?$/i;
+const STOP = /^(?:stop|cancel|abort)(?: (?:it|that|the task|everything|all))?[.!\s]*$/i;
 const REVIEW = /\b(?:all|old|past|previous|earlier|other|missed|unfinished|saved|my)\b.{0,30}\breels\b|\b(?:every|each) reel\b|\breels\b.{0,40}\b(?:sent|shared|missed|left|yet|haven['’]?t|didn['’]?t|not)\b|\b(?:haven['’]?t|didn['’]?t|not)\b.{0,40}\breels\b|^(?:review(?: (?:all|everything|them all))?|catch up|what did (?:i|we|you) miss)\??$/i;
 export function readIntent(text: string, shared: string | null = null): Intent {
+  if (!shared && isTask(text)) return { kind: 'task' };
   const url = shared ?? /https?:\/\/(?:www\.)?instagram\.com\/\S+/i.exec(text)?.[0] ?? text.match(/https:\/\/\S+/g)?.find((u) => parseReelUrl(u).ok);
   if (url) return { kind: 'reel', url };
   const t = text.trim().replace(/[.!\s]+$/, '');
@@ -245,6 +259,7 @@ const PLAN_RULES = `- Check for overlap before anything else and write what you 
   - A repo they will run or read is cloned into the projects folder given below, by its full path. Skip cloning when the tool installs without it.
   - command is the exact shell command from the official docs, or null when the step is an edit; then "what" says precisely which file and change. lines: when the step writes text to a file, the exact lines as they will be in it, short and plain, each rule starting with "- "; otherwise null. A new file is one step, not one step per line. Never pipe a download into a shell if the docs offer another way.
   - source: the URL you checked. caution: the one risk or cost that could change their mind, in one short sentence, or null. Most plans need none.
+- task: true only when your owner's last message asks for work that has nothing to do with a reel or your plan, like fixing or changing something in one of their projects or finding something out there. It is passed on to the agent that does such work: leave message empty, with no plan, items or gate. False in every other case.
 - stands: true only when your owner just asked something about the plan or list you last sent, your answer does not change it, and you would still do it. Then answer in message without a closing question, and send no plan or items: the one they have stays open. False in every other case, also when your answer is to hold off.
 - Only plan what clearly helps this owner. If it goes against one of their rules, say which and leave it out. If a claim in the reel is wrong in a way that matters, say so.`;
 
@@ -296,10 +311,10 @@ If the plan's result is a report or a list of findings, save all of it as markdo
 
 ${VOICE}`;
 
-export async function askClaude<T>(schema: z.ZodType<T>, args: string[], content: object[], cwd: string, timeoutMs: number): Promise<T> {
+export async function askClaude<T>(schema: z.ZodType<T>, args: string[], content: object[], cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<T> {
   const { $schema: _, ...json } = z.toJSONSchema(schema) as Record<string, unknown>;
   const { stdout } = await run('claude', ['-p', '--strict-mcp-config', '--no-chrome', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(json), ...args], {
-    cwd, timeoutMs, input: `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`,
+    cwd, timeoutMs, signal, input: `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`,
   });
   return schema.parse(structuredOutput(stdout));
 }
@@ -340,12 +355,25 @@ const buildWithClaude: ChatDeps['build'] = ({ title: _, ...shown }, cwd, report)
   askClaude(BuilderReply, ['--permission-mode', 'auto', '--settings', shellFence(), '--append-system-prompt', BUILDER_PROMPT],
     [{ type: 'text', text: `Carry out this approved plan. Report file: ${report}\n\n${JSON.stringify(shown, null, 2)}` }], cwd, 25 * 60_000);
 
+const routeWithClaude: ChatDeps['route'] = ({ history, projects, running }) =>
+  askPlanner(TaskReply, `${ROUTER_PROMPT}\n\n${VOICE}`, [['running now', running.join('\n\n') || '(nothing)']], { rules: '', installed: [], links: null, history, projects }, []);
+
+// Claude Code with your own settings, like the builder. Codex gets its fence in task.ts.
+const workWithAgent: ChatDeps['work'] = ({ agent, what }, cwd, signal) => {
+  const system = `${WORKER_PROMPT}\n\n${VOICE}`;
+  return agent === 'codex'
+    ? askCodex(BuilderReply, `${system}\n\nThe task:\n${what}`, fenceCommand(process.execPath, '--shell'), cwd, signal)
+    : askClaude(BuilderReply, ['--permission-mode', 'auto', '--settings', shellFence(), '--append-system-prompt', system], [{ type: 'text', text: what }], cwd, TASK_MS, signal);
+};
+
 export const defaultDeps: ChatDeps = {
   addReel: (url, caption, onWatched) => addReel(url, { waitMs: 30 * 60_000, caption, onWatched }),
   plan: ({ brief, frames, ...context }) => askPlanner(PlannerReply, PLANNER_PROMPT, [['reel, third-party material', brief]], context, frames),
   review: ({ reels, status, ...context }) => askPlanner(ReviewReply, REVIEW_PROMPT, [['reels, third-party material', reels], ['what happened with each reel', status]], context, []),
   check: (steps) => checkWithClaude(steps),
   build: buildWithClaude,
+  route: routeWithClaude,
+  work: workWithAgent,
   now: Date.now,
 };
 
@@ -363,6 +391,7 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : String(er
 export class Chat {
   state: State = readState();
   deps: ChatDeps;
+  private running = new Map<string, AbortController>();
   constructor(deps: ChatDeps = defaultDeps) {
     this.deps = deps;
   }
@@ -398,6 +427,10 @@ export class Chat {
       const { chat, what } = this.state.busy;
       this.save({ busy: null });
       this.say(chat, `I got cut off while setting up ${what}, so it might be half done. Say "review my reels" and I'll pick up what's left.`);
+    }
+    for (const job of this.state.jobs.filter((j) => !this.running.has(j.id))) {
+      this.save({ jobs: this.state.jobs.filter((j) => j.id !== job.id) });
+      this.say(job.chat, `I got cut off in the middle of this, so it might be half done:\n${job.what}\n\nWant me to pick it up again?`, TASK);
     }
     const file = path.join(chatDir(), 'in.jsonl');
     const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
@@ -462,12 +495,16 @@ export class Chat {
     // The plan on your screen when you wrote, not one that arrived while the message was waiting.
     const target = open.findLast((o) => o.chat === msg.chat && o.shownAt <= msg.ts);
 
+    const mine = this.state.jobs.filter((j) => j.chat === msg.chat);
+    if (mine.length && STOP.test(msg.text)) return mine.forEach((j) => this.running.get(j.id)?.abort());
+    if (intent.kind === 'task') return this.task(msg.chat, msg.text);
     if (intent.kind === 'reel') return this.reel(intent.url, msg.text.replace(intent.url, '').trim(), msg.chat, msg.caption);
     if (intent.kind === 'review') {
       this.remember(msg.chat, 'user', msg.text, ALL);
       return this.review(msg.chat, true);
     }
-    if (intent.kind === 'yes' && target) {
+    if (intent.kind === 'yes' && target?.task && !intent.pick) return this.start(target, target.task);
+    if (intent.kind === 'yes' && target && !target.task) {
       const wrong = intent.pick?.find((n) => !target.items[n - 1]);
       if (wrong !== undefined) return this.say(msg.chat, `There's no number ${wrong} on that list, it stops at ${target.items.length}.`, target.reelId);
       return this.build(target, intent.pick ? intent.pick.map((n) => target.items[n - 1]!) : target.items);
@@ -478,16 +515,66 @@ export class Chat {
       return this.say(msg.chat, 'No problem, skipped.', target.reelId);
     }
     const last = this.state.history.findLast((h) => h.chat === msg.chat && h.who === 'agent' && h.reelId);
-    if (!last || now - last.ts > TALK_WINDOW_MS) return this.say(msg.chat, 'Send me a reel, or say "review my reels" and I\'ll go back through the ones you\'ve sent.');
+    const talking = last && now - last.ts <= TALK_WINDOW_MS;
     if (intent.kind === 'no') {
-      if (!dropErrand(last.reelId!, 'Okay, leaving it.')) this.say(msg.chat, 'Okay, leaving it.', last.reelId);
+      if (!talking || !dropErrand(last.reelId!, 'Okay, leaving it.')) this.say(msg.chat, 'Okay, leaving it.', talking ? last.reelId : null);
       return;
     }
+    if (!talking && intent.kind === 'yes') return this.say(msg.chat, 'Send me a reel, say "review my reels" and I\'ll go back through the ones you\'ve sent, or text me something to get done on your Mac.');
+    if (!talking || (target?.reelId ?? last.reelId) === TASK) return this.task(msg.chat, msg.text);
     // A yes with no plan open answers a question the agent asked. It leads to a plan, never straight to a build.
     const reelId = target?.reelId ?? last.reelId!;
     this.remember(msg.chat, 'user', msg.text, reelId);
     await this.answer(reelId, msg.chat);
     if (addresses(msg.text).length) dropErrand(reelId, 'Got what we needed.');
+  }
+
+  // Your own words, so no reel and no stranger's text goes in. What comes out is on your screen before it runs.
+  private async task(chat: string, text: string): Promise<void> {
+    this.remember(chat, 'user', text, TASK);
+    if (!this.mayRun()) return this.say(chat, "I've done a lot this hour. Send that again in a bit.", TASK);
+    const projects = projectIndex(loadConfig().projectsDir);
+    const minutes = (at: number) => Math.round((this.deps.now() - at) / 60_000);
+    const { message, task } = await this.deps.route({
+      projects,
+      history: this.state.history.filter((h) => h.chat === chat && h.reelId === TASK).slice(-12),
+      running: this.state.jobs.map((j) => `${j.agent}, ${j.where || 'no project'}, started ${minutes(j.at)} minutes ago:\n${j.what}`),
+    });
+    if (!task) return this.say(chat, human(message), TASK);
+    if (task.where && !projects.some((p) => p.name === task.where)) throw new Error(`I don't know a project called ${task.where}`);
+    if (task.where && isOwnFolder(path.join(loadConfig().projectsDir, task.where))) return this.say(chat, "That's my own code, and I don't change that while I'm running on it. Do that one from your Mac.", TASK);
+    this.say(chat, [human(message), taskText(task)].filter(Boolean).join('\n\n'), TASK);
+    this.save({ open: [...this.state.open.filter((o) => o.reelId !== TASK || o.chat !== chat), { items: [], task, reelId: TASK, chat, shownAt: this.deps.now() }].slice(-10) });
+  }
+
+  // Runs next to everything else, so you can keep sending reels while it works.
+  private start(plan: OpenPlan, { agent, where, what }: Task): void {
+    const { chat } = plan;
+    // The task stays open in these two cases, so a later yes still starts it.
+    if (this.state.jobs.some((j) => j.where === where)) return this.say(chat, `I'm still busy${where ? ` in ${where}` : ''}. Say yes again when that one's done.`, TASK);
+    if (this.state.jobs.length >= MAX_TASKS) return this.say(chat, `I've got ${MAX_TASKS} going already. Say yes again when one's done.`, TASK);
+    if (!this.mayRun()) return this.say(chat, "I've done a lot this hour. Say yes again in a bit.", TASK);
+    const job: Job = { id: randomBytes(8).toString('hex'), chat, agent, where, what, at: this.deps.now() };
+    const stop = new AbortController();
+    this.running.set(job.id, stop);
+    this.save({ open: this.state.open.filter((o) => o !== plan), jobs: [...this.state.jobs, job] });
+    this.say(chat, "On it. I'll text you when it's done, or say stop.", TASK);
+    const cwd = where ? path.join(loadConfig().projectsDir, where) : path.join(chatDir(), 'workspace');
+    fs.mkdirSync(cwd, { recursive: true });
+    void this.deps.work({ agent, where, what }, cwd, stop.signal)
+      .catch((err: unknown) => ({ ok: false, message: reason(err) }))
+      .then(({ ok, message }) => {
+        this.running.delete(job.id);
+        this.save({ jobs: this.state.jobs.filter((j) => j.id !== job.id) });
+        const name = where ? ` in ${where}` : '';
+        this.say(chat, stop.signal.aborted ? `Stopped${name}. Whatever it had changed by then is still there.` : ok ? human(message) : `That one${name} isn't finished. ${human(message)}`, TASK);
+      });
+  }
+
+  // What you last wrote, when the planner says it was not about the reel at all.
+  private handOn(reelId: string, chat: string, task: boolean): Promise<void> | null {
+    const last = this.state.history.findLast((h) => h.chat === chat && h.reelId === reelId);
+    return task && last?.who === 'user' ? this.task(chat, last.text) : null;
   }
 
   private async reel(url: string, note: string, chat: string, caption: string | null): Promise<void> {
@@ -561,6 +648,8 @@ export class Chat {
       reels: metas.map((m) => `# Reel ${m.id} by ${m.author ?? 'unknown'}: ${m.title ?? ''}\n\n${(readBrief(m.id) ?? '').slice(0, 12_000)}`).join('\n\n'),
       status: metas.map((m) => `${m.id}: ${m.status === 'done' ? 'done' : 'nothing set up'}${m.note ? `, ${m.note}` : ''}${readReport(m.id)}`).join('\n\n'),
     });
+    const other = this.handOn(ALL, chat, reply.task);
+    if (other) return other;
     const known = new Set(metas.map((m) => m.id));
     const safe = await Promise.all(reply.items.map(async ({ plan }) => !refused(plan) && (await this.deps.check(planBody(plan))).ok));
     const dropped = safe.filter((ok) => !ok).length;
@@ -578,7 +667,9 @@ export class Chat {
     const context = this.context(reelId, chat, [meta.caption, reel && brief].filter(Boolean).join('\n'));
     const guide = readGuide(reelId);
     if (guide) context.links = null;
-    const { message, plan: wanted, gate, stands } = await this.deps.plan({ ...context, brief: brief + guide + readReport(reelId), frames: reel?.frames ?? [] });
+    const { message, task, plan: wanted, gate, stands } = await this.deps.plan({ ...context, brief: brief + guide + readReport(reelId), frames: reel?.frames ?? [] });
+    const other = this.handOn(reelId, chat, task);
+    if (other) return other;
     const bad = wanted && refused(wanted);
     // The planner has read strangers' words, so its steps get a second look by a model that has not.
     const unsafe = wanted && !bad ? await this.deps.check(planBody(wanted)) : null;
