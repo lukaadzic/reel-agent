@@ -34,16 +34,17 @@
     --pale: #ffe3ee;
     --sans: "Atkinson Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
     --mono: "Atkinson Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-    /* Every text on the page is one of these */
-    --title: clamp(2.125rem, 5.2vw, 4.25rem);
-    --card: clamp(1.625rem, 2.8vw, 2.25rem);
-    --lead: clamp(1.25rem, 1.75vw, 1.4375rem);
+    /* Every text on the page is one of these, 16, 18, 21, 28, 52 and 96px on a big screen, nothing smaller. */
+    --display: clamp(3.125rem, 7vw, 6rem);
+    --title: clamp(2rem, 3.6vw, 3.25rem);
+    --card: clamp(1.5rem, 2vw, 1.75rem);
+    --lead: 1.3125rem;
     --body: 1.125rem;
     --small: 1rem;
     /* And every distance one of these */
     --near: 1rem;
-    --apart: clamp(2.25rem, 4vw, 3.25rem);
-    --section: clamp(4rem, 8vw, 7rem);
+    --apart: clamp(2rem, 3.4vw, 2.75rem);
+    --section: clamp(3.5rem, 7vw, 6rem);
     --gap: clamp(1.5rem, 5vw, 4.5rem);
     --radius: 1.75rem;
     color-scheme: light;
@@ -64,7 +65,7 @@
   ::selection { background: var(--ink); color: var(--ground); }
   .you ::selection, .cmd::selection, .install ::selection, .two > div + div ::selection { background: var(--ground); color: var(--ink); }
 
-  header { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; font-weight: 700; font-size: 1.3125rem; letter-spacing: -0.03em; }
+  header { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; font-weight: 700; font-size: var(--lead); letter-spacing: -0.03em; }
   header svg { width: 1.55rem; height: 1.75rem; }
   header a { margin-left: auto; font-size: var(--body); letter-spacing: -0.01em; }
 
@@ -72,8 +73,8 @@
   .small { color: var(--soft); font-size: var(--small); }
 
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--gap); padding: clamp(2rem, 6vw, 5rem) 0 clamp(3rem, 6vw, 5rem); }
-  h1 { grid-column: 1; font-weight: 700; font-size: clamp(3.4rem, 10.2vw, 8rem); line-height: 0.9; letter-spacing: -0.048em; word-spacing: -0.09em; }
-  .hero > svg { grid-area: 1 / 2 / 4 / 3; align-self: stretch; width: clamp(11rem, 29vw, 22rem); height: auto; }
+  h1 { grid-column: 1; font-weight: 700; font-size: var(--display); line-height: 0.94; letter-spacing: -0.045em; word-spacing: -0.08em; }
+  .hero > svg { grid-area: 1 / 2 / 4 / 3; align-self: stretch; width: clamp(9rem, 20vw, 16.5rem); height: auto; }
   .hero > .lead { grid-column: 1; max-width: 35rem; margin-top: 2.25rem; }
   .go { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
   .button { padding: 1rem 1.6rem; border-radius: 99rem; background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; text-decoration: none; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -84,9 +85,9 @@
   section { display: grid; gap: var(--apart); padding: var(--section) 0; border-top: 1.5px solid var(--line); }
   section > * { min-width: 0; }
   .head, .rows > div { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--gap); }
-  .head { align-items: last baseline; }
-  h2 { max-width: 15ch; font-weight: 700; font-size: var(--title); line-height: 1; letter-spacing: -0.04em; word-spacing: -0.07em; text-wrap: balance; }
-  h3 { font-weight: 700; font-size: var(--card); line-height: 1; letter-spacing: -0.035em; word-spacing: -0.05em; }
+  .head { align-items: baseline; }
+  h2 { max-width: 17ch; font-weight: 700; font-size: var(--title); line-height: 1.06; letter-spacing: -0.035em; word-spacing: -0.05em; text-wrap: balance; }
+  h3 { font-weight: 700; font-size: var(--card); line-height: 1.1; letter-spacing: -0.025em; }
   video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #ffb8d2; }
   .film { padding-top: 0; border: 0; }
 
@@ -94,12 +95,12 @@
   .log { display: grid; gap: 1.5rem; list-style: none; }
   .log > li { display: grid; gap: 0.4rem; justify-items: start; }
   .log time { padding: 0 0.25rem; color: var(--soft); font-size: var(--small); font-variant-numeric: tabular-nums; }
-  .log > li > div { display: grid; gap: var(--near); max-width: min(42rem, 92%); padding: 1.25rem 1.5rem; border-radius: var(--radius) var(--radius) var(--radius) 0.4rem; background: var(--pale); }
+  .log > li > div { display: grid; gap: var(--near); max-width: min(38rem, 92%); padding: 1.25rem 1.5rem; border-radius: var(--radius) var(--radius) var(--radius) 0.4rem; background: var(--pale); }
   .log > .you { justify-items: end; }
   .log > .you > div { border-radius: var(--radius) var(--radius) 0.4rem var(--radius); background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.01em; }
-  .log > .yes > div { padding: 0.6rem 2.6rem 1.2rem; border-radius: 4rem 4rem 0.8rem 4rem; font-size: clamp(5rem, 15vw, 11rem); line-height: 1; letter-spacing: -0.07em; }
+  .log > .yes > div { padding: 0.7rem 2rem 1.1rem; border-radius: 2.5rem 2.5rem 0.5rem 2.5rem; font-size: var(--display); line-height: 1; letter-spacing: -0.045em; }
   code { font: 0.95em/1.5 var(--mono); overflow-wrap: anywhere; }
-  .cmd { display: block; padding: 0.85rem 1.1rem; border-radius: 0.5rem; background: var(--ink); color: var(--ground); font-weight: 500; }
+  .cmd { display: block; padding: 0.85rem 1.1rem; border-radius: 0.5rem; background: var(--ink); color: var(--ground); font-size: var(--small); font-weight: 500; }
 
   /* Where the seconds go */
   .steps { display: grid; gap: var(--near); }
@@ -116,10 +117,10 @@
   .install :focus-visible { outline-color: var(--ground); }
   .todo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); list-style: none; counter-reset: step; }
   .todo li { counter-increment: step; }
-  .todo li::before { content: counter(step); display: block; margin-bottom: 0.9rem; font-weight: 700; font-size: var(--title); line-height: 0.8; letter-spacing: -0.05em; }
+  .todo li::before { content: counter(step); display: block; margin-bottom: 0.9rem; font-weight: 700; font-size: var(--card); line-height: 1; }
 
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-  .two > div { display: grid; align-content: space-between; gap: 3.5rem; padding: 1.75rem; border-radius: var(--radius); background: var(--pale); }
+  .two > div { display: grid; align-content: space-between; gap: 2.5rem; padding: 1.75rem; border-radius: var(--radius); background: var(--pale); }
   .two > div + div { background: var(--ink); color: var(--ground); }
 
   /* The details: the point on the left, the rest on the right */
@@ -128,24 +129,23 @@
   .rows dt { font-weight: 700; font-size: var(--lead); line-height: 1.24; letter-spacing: -0.01em; text-wrap: balance; }
   .rows dd > * + * { margin-top: var(--near); }
   .never { display: flex; flex-wrap: wrap; gap: 0.35rem 1.4rem; list-style: none; }
-  .never code { text-decoration: line-through; text-decoration-thickness: 2px; }
+  .never code { font-size: var(--small); text-decoration: line-through; text-decoration-thickness: 2px; }
 
   footer { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; padding: 2rem 0 3.5rem; border-top: 1.5px solid var(--line); }
 
   @media (max-width: 48rem) {
     .hero { display: block; }
-    .hero > svg { display: block; width: 9.5rem; margin-bottom: 2.5rem; }
-    h1 { font-size: clamp(3rem, 16.4vw, 6.5rem); }
+    .hero > svg { display: block; width: 6.5rem; margin-bottom: 2rem; }
     .head, .rows > div, .todo, .two { grid-template-columns: minmax(0, 1fr); }
     .head { row-gap: 1.25rem; }
     .rows > div { row-gap: 0.5rem; }
     .todo { gap: 1.75rem; }
     .todo li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); }
-    .todo li::before { margin: 0.2rem 0 0; }
+    .todo li::before { margin: 0; }
     .steps > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 1rem; }
     .steps .track { grid-column: 1 / -1; grid-row: 2; }
     .install { flex-direction: column; align-items: stretch; }
-    .two > div { gap: 2rem; }
+    .two > div { gap: 1.5rem; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
