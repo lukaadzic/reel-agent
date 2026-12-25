@@ -34,7 +34,10 @@
 
 Dev tools get shown off in short videos, and most of them end up in a saved folder. Reel Agent is a chat you share them to instead. It works with Instagram, TikTok and YouTube Shorts, runs on your own Mac, and does nothing until you say yes.
 
+<picture>
+<source media="(max-width: 600px)" srcset="docs/images/run-phone.svg"/>
 <img src="docs/images/run.svg" alt="You share a reel about security tools. 20 seconds later the agent answers: I'd add just TruffleHog. It scans your repos for leaked keys and checks which ones still work, which nothing you have does. brew install trufflehog. Want me to do it? You say yes. 30 seconds after that: TruffleHog's installed and working. It caught a test key on the first try." width="100%"/>
+</picture>
 
 A real run, shortened. The plan came 20 seconds after the share, and the tool was installed 30 seconds after the yes.
 
@@ -99,7 +102,10 @@ Everything runs on your Mac. My website helps once, to make your Telegram bot, a
 
 The first three steps happen on your Mac, the last one is Claude. Timed on an M4 Pro:
 
+<picture>
+<source media="(max-width: 600px)" srcset="docs/images/time-phone.svg"/>
 <img src="docs/images/time.svg" alt="Download the reel 3.0 s, turn speech into text 3.2 s, pick 26 pictures 1.2 s, look it up and plan 17.8 s. The first three happen on your Mac, the last one is Claude." width="100%"/>
+</picture>
 
 ## What keeps you safe
 
