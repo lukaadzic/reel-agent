@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-latest
+    # The agent runs on a Mac. The tests also run on Linux, so you can work on it without one.
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -22,6 +26,9 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: brew install --quiet ffmpeg
+        if: runner.os == 'macOS'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        if: runner.os == 'Linux'
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test

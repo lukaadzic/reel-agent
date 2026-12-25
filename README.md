@@ -133,7 +133,7 @@ No agent that reads the internet is unhackable, so read the steps before you say
 
 ## Contributing
 
-It's new, and there's a lot left to build. Pick one of the [good first issues](https://github.com/lukaadzic/reel-agent/contribute), or tell me [what broke or what's missing](https://github.com/lukaadzic/reel-agent/issues/new/choose). You don't need any accounts, keys or models to start:
+It's new, and there's a lot left to build. Pick one of the [good first issues](https://github.com/lukaadzic/reel-agent/contribute), or tell me [what broke or what's missing](https://github.com/lukaadzic/reel-agent/issues/new/choose). You don't need a Mac, any accounts, keys or models to start:
 
 ```bash
 pnpm install && pnpm test

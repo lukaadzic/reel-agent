@@ -4,7 +4,7 @@ Bug fixes, better plans, more kinds of pages it can read: all welcome. By taking
 
 ## Setup
 
-You need a Mac with Node 26, pnpm and ffmpeg.
+You need Node 26, pnpm and ffmpeg. A Mac is only for running the agent itself, the tests pass on Linux too.
 
 ```bash
 git clone https://github.com/lukaadzic/reel-agent.git
