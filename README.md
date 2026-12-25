@@ -26,7 +26,7 @@
 <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-3b0a20"/></a>
 </p>
 
-<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.webp" alt="A 29-second film. Someone scrolls dev reels on a phone, saving each one and never using it. The next is shared to Reel Agent, a plan comes back 20 seconds later, they type yes, and 30 seconds later the tool is installed." width="100%"/></a>
+<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.webp" alt="A 30-second film, recorded on a real phone. Dev reels scroll by. One about a command called cowsay is shared to Reel Agent, a plan comes back 17 seconds later, the owner types yes, and 13 seconds later it is installed and running on the Mac." width="100%"/></a>
 
 <sub><a href="https://reel-agent.lukaadzic.dev/#film">Watch it with sound</a></sub>
 
