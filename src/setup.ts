@@ -8,13 +8,13 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { styleText } from 'node:util';
-import { chatDir, sendText } from './chat.ts';
+import { chatDir, HELP, sendText } from './chat.ts';
 import { run } from './exec.ts';
 import { call, connect, readAccount } from './instagram.ts';
 import { mailScript, newAddress, readMail, readMailbox, SCRIPT_URL, writeMailbox } from './mail.ts';
 import { cliPath, DOMAIN, findOnPath, goLive, startChat, startIngest, TOOLS } from './service.ts';
 import { home, loadConfig, saveConfig } from './store.ts';
-import { checkToken, newCode, ownerChat, pair, readBot } from './telegram.ts';
+import { checkToken, dress, newCode, ownerChat, pair, readBot, startLink } from './telegram.ts';
 import { readHook } from './webhook.ts';
 
 export interface Io {
@@ -143,12 +143,14 @@ async function telegram(io: Io): Promise<void> {
 `);
   const token = await io.secret('Paste the token:');
   const username = await checkToken(token);
+  const refused = await dress(token);
+  io.say(refused.length ? `\nTelegram didn't take the ${refused.join(', ')}. The bot works without it.` : '\nGave your bot its picture, description and menu.');
   const code = newCode();
-  io.say(`\nNow open t.me/${username} and send it this code, so it knows you: ${styleText('bold', code)}`);
+  io.say(`\nNow open this link and tap Start, so it knows you:\n\n  ${styleText('bold', startLink(username, code))}\n\nTelegram on another device? Open @${username} there and send it ${styleText('bold', code)}.`);
   await pair(token, username, code);
   await startChat();
   await startIngest();
-  sendText(ownerChat(), "Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel, pick Telegram, and send it to this chat.");
+  sendText(ownerChat(), HELP);
   io.say('Connected.');
 }
 

@@ -137,7 +137,18 @@ export function parseIncoming(line: string): Incoming | null {
   }
 }
 
-export type Intent = { kind: 'reel'; url: string } | { kind: 'yes'; pick: number[] | null } | { kind: 'no' | 'review' | 'task' | 'talk' };
+export type Intent = { kind: 'reel'; url: string } | { kind: 'yes'; pick: number[] | null } | { kind: 'no' | 'review' | 'task' | 'talk' | 'help' | 'status' | 'stop' };
+
+// The menu in Telegram. They work typed in Instagram too.
+export const COMMANDS = [
+  ['review', "Go back through your reels for what never got done"],
+  ['status', "See what's running"],
+  ['stop', "Stop what's running"],
+  ['help', 'What I can do'],
+] as const;
+export const HELP = `Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel and send it to this chat. I'll text you a plan, and nothing happens until you say yes.
+
+You can also text me something to get done on your Mac, like "fix the typo on my bakery site". You can also send /review, /status or /stop.`;
 
 // "yes" must be the whole message, in as many words as you like ("yes proceed"). "yes but only for X" changes the plan, so it goes back to the planner.
 const YES = /^(?:(?:y|yes|yep|yeah|yup|go|go ahead|go for it|proceed|do it|set it up|install it|sounds good|ok|okay|sure|👍|(?:do )?(?:all|both)(?: of them)?)(?:[\s,.!]+please)?(?:[\s,.!]+|$))+$/iu;
@@ -146,6 +157,8 @@ const PICK = /^(?:yes|ok|okay|do|just|only|[\s,])*#?\d{1,2}(?:(?:\s*(?:,|and|&|\
 const STOP = /^(?:stop|cancel|abort)(?: (?:it|that|the task|everything|all))?[.!\s]*$/i;
 const REVIEW = /\b(?:all|old|past|previous|earlier|other|missed|unfinished|saved|my)\b.{0,30}\breels\b|\b(?:every|each) reel\b|\breels\b.{0,40}\b(?:sent|shared|missed|left|yet|haven['’]?t|didn['’]?t|not)\b|\b(?:haven['’]?t|didn['’]?t|not)\b.{0,40}\breels\b|^(?:review(?: (?:all|everything|them all))?|catch up|what did (?:i|we|you) miss)\??$/i;
 export function readIntent(text: string, shared: string | null = null): Intent {
+  const command = shared ? null : /^\s*\/(start|review|status|stop|help)\b/i.exec(text)?.[1]!.toLowerCase();
+  if (command) return { kind: command === 'start' ? 'help' : command as 'review' | 'status' | 'stop' | 'help' };
   if (!shared && isTask(text)) return { kind: 'task' };
   const url = shared ?? /https?:\/\/(?:www\.)?instagram\.com\/\S+/i.exec(text)?.[0] ?? text.match(/https:\/\/\S+/g)?.find((u) => parseReelUrl(u).ok);
   if (url) return { kind: 'reel', url };
@@ -496,7 +509,10 @@ export class Chat {
     const target = open.findLast((o) => o.chat === msg.chat && o.shownAt <= msg.ts);
 
     const mine = this.state.jobs.filter((j) => j.chat === msg.chat);
-    if (mine.length && STOP.test(msg.text)) return mine.forEach((j) => this.running.get(j.id)?.abort());
+    if (intent.kind === 'help') return this.say(msg.chat, HELP);
+    if (!mine.length && (intent.kind === 'status' || intent.kind === 'stop')) return this.say(msg.chat, "Nothing's running right now.");
+    if (intent.kind === 'status') return this.say(msg.chat, mine.map((j) => `${j.where || 'On your Mac'}, ${Math.round((now - j.at) / 60_000)} min so far:\n${j.what}`).join('\n\n'), TASK);
+    if (mine.length && (intent.kind === 'stop' || STOP.test(msg.text))) return mine.forEach((j) => this.running.get(j.id)?.abort());
     if (intent.kind === 'task') return this.task(msg.chat, msg.text);
     if (intent.kind === 'reel') return this.reel(intent.url, msg.text.replace(intent.url, '').trim(), msg.chat, msg.caption);
     if (intent.kind === 'review') {

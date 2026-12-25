@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ApiError, deliver, loop, writeIn } from './channel.ts';
 import type { Fetch, Json } from './channel.ts';
+import { COMMANDS } from './chat.ts';
 import { home } from './store.ts';
 
 // Telegram counts 4096 characters, and a character is never less than one byte.
@@ -38,11 +39,11 @@ function writeBot(b: Bot): void {
   fs.renameSync(tmp, botPath());
 }
 
-async function ask(token: string, method: string, body: object, http: Fetch): Promise<unknown> {
+async function ask(token: string, method: string, body: object | FormData, http: Fetch): Promise<unknown> {
   let res: Response;
   try {
     res = await http(`https://api.telegram.org/bot${token}/${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', ...(body instanceof FormData ? { body } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       redirect: 'error', signal: AbortSignal.timeout((POLL_SEC + 15) * 1000),
     });
   } catch {
@@ -66,6 +67,28 @@ export async function checkToken(token: string, http: Fetch = fetch): Promise<st
   return String((await ask(token, 'getMe', {}, http) as { username?: string }).username);
 }
 
+// Everything on the bot's profile that would otherwise be typed into @BotFather. The name stays what you called it.
+// Returns what Telegram refused, because a bot without a picture still works.
+export async function dress(token: string, http: Fetch = fetch): Promise<string[]> {
+  const photo = new FormData();
+  photo.set('photo', JSON.stringify({ type: 'static', photo: 'attach://icon' }));
+  photo.set('icon', new Blob([fs.readFileSync(path.join(import.meta.dirname, '..', 'assets', 'bot.jpg'))], { type: 'image/jpeg' }), 'icon.jpg');
+  const parts: [string, string, object][] = [
+    ['description', 'setMyDescription', { description: "Share a reel, a TikTok or a YouTube Short to this chat. I watch it, check it against what you already have, and text you a plan. Nothing happens on your Mac until you say yes.\n\nYou can also text me something to get done on your Mac.\n\nI only answer the person who set me up." }],
+    ['about text', 'setMyShortDescription', { short_description: 'Share a reel, get a plan, say yes. I only answer my owner. Get your own at reel-agent.lukaadzic.dev' }],
+    ['menu', 'setMyCommands', { commands: COMMANDS.map(([command, description]) => ({ command, description })) }],
+    ['picture', 'setMyProfilePhoto', photo],
+  ];
+  const refused: string[] = [];
+  for (const [what, method, body] of parts) {
+    await ask(token, method, body, http).catch((err: unknown) => refused.push(`${what} (${err instanceof Error ? err.message : 'unknown'})`));
+  }
+  return refused;
+}
+
+// Opening this and tapping Start sends the code by itself.
+export const startLink = (username: string, code: string): string => `https://t.me/${username}?start=${code}`;
+
 export const newCode = (): string => String(randomInt(1_000_000)).padStart(6, '0');
 
 // Whoever sends the code from the terminal is the owner, for good. A few wrong ones end it, so it cannot be guessed.
@@ -85,8 +108,9 @@ export async function pair(token: string, username: string, code: string, minute
     for (const u of news) {
       offset = u.update_id + 1;
       const { from, chat, text = '' } = u.message ?? {};
-      if (chat?.type !== 'private' || typeof from?.id !== 'number' || !/^\s*\d{6}\s*$/.test(text)) continue;
-      if (text.trim() === code) return writeBot({ token, username, ownerId: from.id, offset });
+      const said = /^\s*(?:\/start\s+)?(\d{6})\s*$/.exec(text)?.[1];
+      if (chat?.type !== 'private' || typeof from?.id !== 'number' || !said) continue;
+      if (said === code) return writeBot({ token, username, ownerId: from.id, offset });
       if (++wrong === 5) throw new Error('five wrong codes, so I stopped. Run it again for a new one');
     }
   }

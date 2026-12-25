@@ -134,6 +134,21 @@ test('stop stops it, and says so', async () => {
   assert.deepEqual(chat.state.jobs, []);
 });
 
+test('the menu answers at once, and never touches a plan that is open', async () => {
+  const chat = new Chat(deps());
+  for (const [t, kind] of [['/start', 'help'], ['/start 123456', 'help'], ['/help', 'help'], ['/status', 'status'], ['/stop', 'stop'], ['/review', 'review'], ['/statusbar is broken', 'talk']]) assert.equal(readIntent(t!).kind, kind, t);
+  await send(chat, '/start');
+  assert.match(replies().at(-1)!, /^Hey, it's me/);
+  await send(chat, 'claude: shop one', '/stop', '/status');
+  assert.match(replies().at(-1)!, /Nothing's running/);
+  await send(chat, 'yes', '/status');
+  assert.match(replies().at(-1)!, /^shop, 0 min so far:\none$/);
+  await send(chat, '/stop');
+  await settle();
+  assert.match(replies().at(-1)!, /^Stopped in shop\./);
+  assert.equal(asked.length, 1);
+});
+
 test('a failure is told as one', async () => {
   const chat = new Chat(deps({ work: async () => { throw new Error('codex failed: spawn codex ENOENT'); } }));
   await send(chat, 'codex: shop one', 'yes');

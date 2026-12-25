@@ -5,8 +5,8 @@ import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { ApiError } from '../src/channel.ts';
 import type { Fetch } from '../src/channel.ts';
-import { chatDir, parseIncoming, readIntent, sendText } from '../src/chat.ts';
-import { checkToken, newCode, pair, readBot, receive, send } from '../src/telegram.ts';
+import { chatDir, COMMANDS, HELP, parseIncoming, readIntent, sendText } from '../src/chat.ts';
+import { checkToken, dress, newCode, pair, readBot, receive, send, startLink } from '../src/telegram.ts';
 
 const TOKEN = `12345678:${'a'.repeat(35)}`;
 let updates: object[] = [];
@@ -18,7 +18,7 @@ const http: Fetch = async (input, init) => {
   const method = String(input).split('/').at(-1)!;
   assert.equal(String(input), `https://api.telegram.org/bot${TOKEN}/${method}`);
   assert.equal(init?.redirect, 'error');
-  const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  const body = (init?.body instanceof FormData ? Object.fromEntries(init.body) : JSON.parse(String(init?.body))) as Record<string, unknown>;
   calls.push({ method, body });
   const refused = answer(method);
   if (refused) return refused;
@@ -50,6 +50,30 @@ test('only the one who sends the code becomes the owner', async () => {
   await pair(TOKEN, 'my_reel_bot', '123456', 1, http);
   assert.deepEqual(readBot(), { token: TOKEN, username: 'my_reel_bot', ownerId: 7, offset: 5 });
   assert.equal(fs.statSync(path.join(process.env.REELS_HOME!, 'telegram.json')).mode & 0o777, 0o600);
+});
+
+test('tapping Start on the link is enough, and it counts as a try', async () => {
+  assert.equal(startLink('my_reel_bot', '123456'), 'https://t.me/my_reel_bot?start=123456');
+  updates = [msg(1, 66, { text: '/start 999999' }), msg(2, 7, { text: '/start 123456' })];
+  await pair(TOKEN, 'my_reel_bot', '123456', 1, http);
+  assert.equal(readBot()!.ownerId, 7);
+  updates = [1, 2, 3, 4, 5].map((i) => msg(i, 66, { text: `/start 00000${i}` }));
+  await assert.rejects(pair(TOKEN, 'b', '123456', 1, http), /five wrong codes/);
+});
+
+test('a new bot gets its whole profile, within what Telegram allows', async () => {
+  assert.deepEqual(await dress(TOKEN, http), []);
+  const sent = Object.fromEntries(calls.map((c) => [c.method, c.body]));
+  assert.ok((sent.setMyDescription!.description as string).length <= 512);
+  assert.ok((sent.setMyShortDescription!.short_description as string).length <= 120);
+  assert.deepEqual((sent.setMyCommands!.commands as { command: string }[]).map((c) => c.command), COMMANDS.map(([c]) => c));
+  const icon = Buffer.from(await (sent.setMyProfilePhoto!.icon as Blob).arrayBuffer());
+  assert.equal(icon.subarray(0, 3).toString('hex'), 'ffd8ff', 'Telegram only takes a JPG');
+  assert.ok(HELP.length < 4096);
+  answer = (method) => (method === 'setMyProfilePhoto' ? Response.json({ ok: false, description: `no ${TOKEN}` }, { status: 400 }) : null);
+  const refused = await dress(TOKEN, http);
+  assert.match(refused.join(), /^picture \(/);
+  assert.ok(!refused.join().includes(TOKEN));
 });
 
 test('guessing the code ends after five tries, and time runs out', async () => {

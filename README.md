@@ -63,7 +63,7 @@ You need a Mac with [Homebrew](https://brew.sh), a Claude account that works wit
 git clone https://github.com/lukaadzic/instagram-reel-agent.git && cd instagram-reel-agent && ./setup
 ```
 
-It installs what's missing (Node, pnpm, yt-dlp, ffmpeg, whisper.cpp and Claude Code) and downloads the speech models, about 600 MB. Then you do one thing: send `/newbot` to @BotFather in Telegram, paste the token it gives you, and send your new bot a code. That bot is your agent. Share a reel to it and you're going.
+It installs what's missing (Node, pnpm, yt-dlp, ffmpeg, whisper.cpp and Claude Code) and downloads the speech models, about 600 MB. Then you do one thing: send `/newbot` to @BotFather in Telegram (that's Telegram's own account for making bots), paste the token it gives you, and tap Start on the link in your terminal. Setup gives the bot its picture, description and menu. That bot is your agent. Share a reel to it and you're going.
 
 You don't need a second Instagram account, a developer account or a server. These are extras, for when you want them:
 

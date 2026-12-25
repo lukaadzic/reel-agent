@@ -15,6 +15,7 @@ In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram, and send the r
   - `codex:` in front gives it to Codex, if you have it installed and signed in. Codex has no internet there and only changes files in one project, so commits, pushes and installs go to Claude.
   - Up to three tasks run next to each other, one per project and an hour each at most. You can keep sending reels. Ask "how's it going?" to see what's running, and `stop` ends it. What it had already changed stays.
   - It uses the project names in `projectsDir`. It won't work on its own folder while it runs from there.
+- **The menu** in Telegram has `/review`, `/status`, `/stop` and `/help`. They work in Instagram DMs too, typed out.
 
 Plans expire after 24 hours. Agent runs are capped at 30 an hour.
 
@@ -99,7 +100,7 @@ The agent then has four tools, `add_reel`, `list_reels`, `get_reel` and `mark_do
 | What you see | What to do |
 |---|---|
 | No answer to a text | `pnpm reels status`, then the last lines of `~/ReelBriefs/chat.log` |
-| "the code never arrived" | Send it to the bot you just made, not to @BotFather, then run setup again |
+| "the code never arrived" | Open the link from setup and tap Start, or send the code to the bot you just made, not to @BotFather. Then run setup again for a new one |
 | The token leaked | Send `/revoke` to @BotFather, then `pnpm reels setup telegram` with the new one |
 | In Instagram DMs it answers texts but not reels | The Meta app isn't published, or the tunnel is down. Check `~/ReelBriefs/tunnel.log`, then `pnpm reels setup sharing` |
 | "that key must open exactly one Instagram account" | Generate the key again and share only the agent's account |
