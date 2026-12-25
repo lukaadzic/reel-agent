@@ -27,6 +27,17 @@
     --pale: #ffe3ee;
     --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
     --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    /* Every text on the page is one of these */
+    --title: clamp(2.125rem, 5.2vw, 4.25rem);
+    --card: clamp(1.625rem, 2.8vw, 2.25rem);
+    --lead: clamp(1.25rem, 1.75vw, 1.4375rem);
+    --body: 1.125rem;
+    --small: 1rem;
+    /* And every distance one of these */
+    --near: 1rem;
+    --apart: clamp(2.25rem, 4vw, 3.25rem);
+    --section: clamp(4rem, 8vw, 7rem);
+    --gap: clamp(1.5rem, 5vw, 4.5rem);
     --radius: 1.75rem;
     color-scheme: light;
   }
@@ -36,80 +47,97 @@
 
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-  body { margin: 0; overflow-x: clip; background: var(--ground); color: var(--ink); font: 1.125rem/1.5 var(--sans); }
+  body { margin: 0; overflow-x: clip; background: var(--ground); color: var(--ink); font: var(--body)/1.5 var(--sans); letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   .page { max-width: 76rem; margin: 0 auto; padding: 0 clamp(1.25rem, 4vw, 3rem); }
-  p, h1, h2, h3, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+  p, h1, h2, h3, ol, ul, dl, dt, dd { margin: 0; padding: 0; }
+  p, dd, li { text-wrap: pretty; }
   a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 0.2em; }
   a:hover { text-decoration-thickness: 3px; }
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
   ::selection { background: var(--ink); color: var(--ground); }
+  .you ::selection, .cmd::selection, .install ::selection, .two > div + div ::selection { background: var(--ground); color: var(--ink); }
 
-  header { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; font-weight: 700; font-size: 1.25rem; letter-spacing: -0.045em; }
+  header { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; font-weight: 700; font-size: 1.25rem; letter-spacing: -0.04em; }
   header svg { width: 1.55rem; height: 1.75rem; }
-  header a { margin-left: auto; font-size: 1.0625rem; letter-spacing: -0.02em; }
+  header a { margin-left: auto; font-size: var(--body); letter-spacing: -0.02em; }
 
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: clamp(1.5rem, 4vw, 4rem); padding: clamp(2rem, 6vw, 5rem) 0 clamp(3rem, 6vw, 5rem); }
+  .lead { font-weight: 500; font-size: var(--lead); line-height: 1.36; letter-spacing: -0.022em; }
+  .small { color: var(--soft); font-size: var(--small); letter-spacing: -0.005em; }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--gap); padding: clamp(2rem, 6vw, 5rem) 0 clamp(3rem, 6vw, 5rem); }
   h1 { grid-column: 1; font-weight: 700; font-size: clamp(3.4rem, 10.2vw, 8rem); line-height: 0.88; letter-spacing: -0.062em; }
   .hero > svg { grid-area: 1 / 2 / 4 / 3; align-self: stretch; width: clamp(11rem, 29vw, 22rem); height: auto; }
-  .hero > p { grid-column: 1; max-width: 33rem; margin-top: 2rem; font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.4; }
+  .hero > .lead { grid-column: 1; max-width: 35rem; margin-top: 2.25rem; }
   .go { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
-  .button { padding: 1rem 1.5rem; border-radius: 99rem; background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.02em; text-decoration: none; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .button { padding: 1rem 1.6rem; border-radius: 99rem; background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; text-decoration: none; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .button:hover { transform: scale(1.03); }
   .button:active { transform: scale(0.98); }
 
-  section { padding: clamp(3.5rem, 8vw, 7rem) 0; border-top: 1.5px solid var(--line); }
-  h2 { max-width: 18ch; font-weight: 700; font-size: clamp(2.1rem, 5.4vw, 4.25rem); line-height: 0.96; letter-spacing: -0.052em; text-wrap: balance; }
-  section > p { max-width: 38rem; margin-top: 1.25rem; }
-  .small { color: var(--soft); font-size: 1rem; }
+  /* Every section starts the same way: what it is on the left, the short of it on the right */
+  section { display: grid; gap: var(--apart); padding: var(--section) 0; border-top: 1.5px solid var(--line); }
+  section > * { min-width: 0; }
+  .head, .rows > div { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--gap); }
+  .head { align-items: last baseline; }
+  h2 { max-width: 15ch; font-weight: 700; font-size: var(--title); line-height: 0.98; letter-spacing: -0.05em; text-wrap: balance; }
+  h3 { font-weight: 700; font-size: var(--card); line-height: 1; letter-spacing: -0.045em; }
   video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #ffb8d2; }
   .film { padding-top: 0; border: 0; }
 
   /* The conversation: the agent on the left, you on the right */
-  .log { display: grid; gap: 1.25rem; margin-top: 2.75rem; list-style: none; }
+  .log { display: grid; gap: 1.5rem; list-style: none; }
   .log > li { display: grid; gap: 0.4rem; justify-items: start; }
-  .log time { padding: 0 0.25rem; color: var(--soft); font-size: 1rem; font-variant-numeric: tabular-nums; }
-  .log > li > div { display: grid; gap: 0.9rem; max-width: min(42rem, 92%); padding: 1.35rem 1.6rem; border-radius: var(--radius) var(--radius) var(--radius) 0.4rem; background: var(--pale); }
+  .log time { padding: 0 0.25rem; color: var(--soft); font-size: var(--small); font-variant-numeric: tabular-nums; }
+  .log > li > div { display: grid; gap: var(--near); max-width: min(42rem, 92%); padding: 1.25rem 1.5rem; border-radius: var(--radius) var(--radius) var(--radius) 0.4rem; background: var(--pale); }
   .log > .you { justify-items: end; }
   .log > .you > div { border-radius: var(--radius) var(--radius) 0.4rem var(--radius); background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.02em; }
   .log > .yes > div { padding: 0.6rem 2.6rem 1.2rem; border-radius: 4rem 4rem 0.8rem 4rem; font-size: clamp(5rem, 15vw, 11rem); line-height: 1; letter-spacing: -0.07em; }
-  code { font: 0.9em/1.5 var(--mono); }
-  .cmd { display: block; padding: 0.85rem 1.1rem; border-radius: 0.85rem; background: var(--ink); color: var(--ground); overflow-x: auto; white-space: nowrap; }
+  code { font: 0.9em/1.5 var(--mono); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .cmd { display: block; padding: 0.85rem 1.1rem; border-radius: 0.5rem; background: var(--ink); color: var(--ground); }
 
   /* Where the seconds go */
-  .steps { display: grid; gap: 1.1rem; margin-top: 2.75rem; }
+  .steps { display: grid; gap: var(--near); }
   .steps > div { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 4rem; align-items: center; gap: 1rem; }
   .steps dt { font-weight: 700; letter-spacing: -0.02em; }
   .steps dd:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   .track { height: 1.5rem; }
   .track i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--ink); margin-left: var(--from); width: var(--for); }
 
-  .install { display: flex; align-items: stretch; gap: 0.6rem; margin-top: 2.25rem; }
-  .install .cmd { flex: 1; min-width: 0; padding: 1.15rem 1.35rem; border-radius: 1.25rem; }
-  button { min-width: 7rem; padding: 0 1.4rem; border: 1.5px solid var(--ink); border-radius: 1.25rem; background: none; color: inherit; font: 700 1.0625rem/1 var(--sans); cursor: pointer; }
-  button:hover { background: var(--ink); color: var(--ground); }
-  .todo { display: grid; gap: 1rem; max-width: 40rem; margin-top: 2.25rem; padding-left: 1.75rem; }
-  .todo li::marker { font-weight: 700; }
-  .todo li { padding-left: 0.5rem; }
+  .install { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem; border-radius: var(--radius); background: var(--ink); color: var(--ground); }
+  .install code { flex: 1; min-width: 0; padding: 0.6rem 0.9rem; font-size: var(--small); }
+  button { min-width: 6.5rem; padding: 0.95rem 1.4rem; border: 0; border-radius: calc(var(--radius) - 0.6rem); background: var(--ground); color: var(--ink); font: 700 var(--body)/1.2 var(--sans); letter-spacing: -0.02em; white-space: nowrap; cursor: pointer; transition: background-color 0.2s; }
+  button:hover { background: var(--pale); }
+  .install :focus-visible { outline-color: var(--ground); }
+  .todo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); list-style: none; counter-reset: step; }
+  .todo li { counter-increment: step; }
+  .todo li::before { content: counter(step); display: block; margin-bottom: 0.9rem; font-weight: 700; font-size: var(--title); line-height: 0.8; letter-spacing: -0.05em; }
 
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 2.75rem; }
-  .two > div { display: flex; flex-direction: column; justify-content: space-between; gap: 3.5rem; padding: 1.75rem; border-radius: var(--radius); background: var(--pale); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .two > div { display: grid; align-content: space-between; gap: 3.5rem; padding: 1.75rem; border-radius: var(--radius); background: var(--pale); }
   .two > div + div { background: var(--ink); color: var(--ground); }
-  .two h3 { font-weight: 700; font-size: clamp(1.75rem, 3.6vw, 2.75rem); line-height: 1; letter-spacing: -0.05em; }
-  .never { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; max-width: 46rem; margin-top: 1.5rem; list-style: none; }
-  .never li { font: 1.0625rem/1.5 var(--mono); text-decoration: line-through; text-decoration-thickness: 2px; overflow-wrap: anywhere; }
-  .plain { display: grid; gap: 0.9rem; max-width: 42rem; margin-top: 2rem; padding-left: 1.2rem; }
 
-  footer { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; padding: 2rem 0 3.5rem; border-top: 1.5px solid var(--line); color: var(--soft); font-size: 1rem; }
+  /* The details: the point on the left, the rest on the right */
+  .rows > div { padding: 1.5rem 0; border-top: 1.5px solid var(--line); }
+  .rows > div:last-child { padding-bottom: 0; }
+  .rows dt { font-weight: 700; font-size: var(--lead); line-height: 1.24; letter-spacing: -0.03em; text-wrap: balance; }
+  .rows dd > * + * { margin-top: var(--near); }
+  .never { display: flex; flex-wrap: wrap; gap: 0.35rem 1.4rem; list-style: none; }
+  .never code { text-decoration: line-through; text-decoration-thickness: 2px; }
+
+  footer { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; padding: 2rem 0 3.5rem; border-top: 1.5px solid var(--line); }
 
   @media (max-width: 48rem) {
     .hero { display: block; }
     .hero > svg { display: block; width: 9.5rem; margin-bottom: 2.5rem; }
     h1 { font-size: clamp(3rem, 16.4vw, 6.5rem); }
+    .head, .rows > div, .todo, .two { grid-template-columns: minmax(0, 1fr); }
+    .head { row-gap: 1.25rem; }
+    .rows > div { row-gap: 0.5rem; }
+    .todo { gap: 1.75rem; }
+    .todo li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); }
+    .todo li::before { margin: 0.2rem 0 0; }
     .steps > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 1rem; }
     .steps .track { grid-column: 1 / -1; grid-row: 2; }
-    .install { flex-direction: column; }
-    button { min-height: 3.25rem; }
-    .two { grid-template-columns: 1fr; }
+    .install { flex-direction: column; align-items: stretch; }
     .two > div { gap: 2rem; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -130,7 +158,7 @@
     <div class="hero">
       <svg viewBox="24 17 55 66" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-linejoin="round"><rect x="24" y="17" width="16" height="66" rx="5" stroke="none"/><path d="M50.5 22.5 V50.5 L73.5 36.5 Z" stroke-width="11"/><path d="M49 64.5 H61.5 L73 80.5 H58 Z" stroke-width="5"/></svg>
       <h1>Share a reel.<br>Say yes.<br>It's set up.</h1>
-      <p>Reel Agent watches the reel, checks it against what you already have and texts you a plan. Say yes, and it does it on your Mac.</p>
+      <p class="lead">Reel Agent watches the reel, checks it against what you already have and texts you a plan. Say yes, and it does it on your Mac.</p>
       <div class="go">
         <a class="button" href="#setup">Set it up</a>
         <span>Free. Mac only.</span>
@@ -142,8 +170,7 @@
     </section>
 
     <section>
-      <h2>One reel, start to finish</h2>
-      <p class="small">A real one from December 24, word for word. The reel was about three security tools.</p>
+      <div class="head"><h2>One reel, start to finish</h2><p class="lead">A real one from December 24, word for word. The reel was about three security tools.</p></div>
       <ol class="log">
         <li class="you"><time>0:00</time><div><p>Shares the reel</p></div></li>
         <li><time>0:20</time><div>
@@ -159,8 +186,7 @@
     </section>
 
     <section>
-      <h2>Often the answer is no</h2>
-      <p>Of the first 17 reels it got, 7 ended up set up. It knows which skills, plugins and rules you already have, so it doesn't add the same thing twice.</p>
+      <div class="head"><h2>Often the answer is no</h2><p class="lead">Of the first 17 reels it got, 7 ended up set up. It knows which skills, plugins and rules you already have, so it doesn't add the same thing twice.</p></div>
       <ol class="log">
         <li class="you"><time>0:00</time><div><p>Shares a reel about Agent Reach</p></div></li>
         <li><time>0:19</time><div><p>You already have this one. The agent-reach skill is installed, and it's the same repo from the reel. Nothing to add.</p></div></li>
@@ -168,8 +194,7 @@
     </section>
 
     <section>
-      <h2>Where the time goes</h2>
-      <p>A 48-second reel, timed on an M4 Pro. The video stays on your Mac, and so does turning speech into text.</p>
+      <div class="head"><h2>Where the time goes</h2><p class="lead">A 48-second reel, timed on an M4 Pro. The video stays on your Mac, and so does turning speech into text.</p></div>
       <dl class="steps">
         <div><dt>Download the reel</dt><dd class="track"><i style="--from:0%;--for:12%"></i></dd><dd>3.0 s</dd></div>
         <div><dt>Listen to it</dt><dd class="track"><i style="--from:12%;--for:12.7%"></i></dd><dd>3.2 s</dd></div>
@@ -179,10 +204,9 @@
     </section>
 
     <section id="setup">
-      <h2>Set it up in about 10 minutes</h2>
-      <p>You need a Mac with <a href="https://brew.sh">Homebrew</a>, <a href="https://telegram.org">Telegram</a>, and a Claude account that works with Claude Code. Most of the time is a 600 MB download.</p>
+      <div class="head"><h2>Set it up in about 10 minutes</h2><p class="lead">You need a Mac with <a href="https://brew.sh">Homebrew</a>, <a href="https://telegram.org">Telegram</a>, and a Claude account that works with Claude Code. Most of the time is a 600 MB download.</p></div>
       <div class="install">
-        <code class="cmd" id="command">git clone https://github.com/lukaadzic/reel-agent.git &amp;&amp; cd reel-agent &amp;&amp; ./setup</code>
+        <code id="command">git clone https://github.com/lukaadzic/reel-agent.git &amp;&amp; cd reel-agent &amp;&amp; ./setup</code>
         <button type="button" id="copy">Copy</button>
       </div>
       <ol class="todo">
@@ -190,36 +214,46 @@
         <li>Scan the code in your terminal with your phone. Tap Start, Make my bot, and Create. That's a bot of your own, with its picture, description and menu already set.</li>
         <li>Scan the second code and tap Start, so your bot knows you.</li>
       </ol>
-      <p>That bot is your agent. In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram and send it the reel. The bot shows you how to keep it at the top of your share menu.</p>
-      <p class="small">This site helps make the bot and stores nothing. You can <a href="https://github.com/lukaadzic/reel-agent/blob/main/docs/setup.md#the-bot">make it yourself</a> too. If something trips you up, <a href="https://github.com/lukaadzic/reel-agent/issues">open an issue</a>.</p>
+      <dl class="rows">
+        <div><dt>Then send it a reel</dt><dd>That bot is your agent. In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram and send it the reel. The bot shows you how to keep it at the top of your share menu.</dd></div>
+        <div><dt>Rather do it by hand?</dt><dd>This site helps make the bot and stores nothing. You can make it yourself too, and <a href="https://github.com/lukaadzic/reel-agent/blob/main/docs/setup.md#the-bot">the guide shows how</a>.</dd></div>
+        <div><dt>Something trips you up?</dt><dd><a href="https://github.com/lukaadzic/reel-agent/issues">Open an issue</a> and say where it stopped.</dd></div>
+      </dl>
     </section>
 
     <section>
-      <h2>Reels are written by strangers, so there are two agents</h2>
+      <div class="head"><h2>Reels are written by strangers</h2><p class="lead">One of them could try to trick your agent. So there are two, and neither can do the whole job alone.</p></div>
       <div class="two">
         <div><h3>One reads</h3><p>It sees the reel and looks things up. It has no access to your files or your terminal.</p></div>
         <div><h3>One builds</h3><p>It can use your terminal. It never sees the reel, only the steps you said yes to.</p></div>
       </div>
-      <p>You can also text it other work, like "fix the typo on my bakery site". Claude Code or Codex does it on your Mac. You see the task first, and nothing from a reel goes into it.</p>
-      <p>You see every step before you answer. Some commands are refused, even if you say yes:</p>
-      <ul class="never">
-        <li>curl … | sh</li><li>sudo</li><li>~/.ssh</li><li>.env</li><li>base64 -d</li><li>--dangerously-skip-permissions</li>
-      </ul>
-      <p>Those rules are written in Rust and checked with proofs on every change. They're a safety net and won't catch everything, so read the steps before you say yes. <a href="https://github.com/lukaadzic/reel-agent/blob/main/SECURITY.md">What's proved and what's weak</a></p>
+      <dl class="rows">
+        <div><dt>You see every step first</dt><dd>
+          <p>Nothing happens until you say yes. Some commands are refused even then:</p>
+          <ul class="never">
+            <li><code>curl … | sh</code></li><li><code>sudo</code></li><li><code>~/.ssh</code></li><li><code>.env</code></li><li><code>base64 -d</code></li><li><code>--dangerously-skip-permissions</code></li>
+          </ul>
+        </dd></div>
+        <div><dt>The rules are checked on every change</dt><dd><p>They're written in Rust and come with proofs. They're a safety net and won't catch everything, so read the steps before you say yes. <a href="https://github.com/lukaadzic/reel-agent/blob/main/SECURITY.md">What's proved and what's weak</a></p></dd></div>
+        <div><dt>You can text it other work too</dt><dd>Like "fix the typo on my bakery site". Claude Code or Codex does it on your Mac. You see the task first, and nothing from a reel goes into it.</dd></div>
+      </dl>
     </section>
 
     <section>
-      <h2>What it can't do</h2>
-      <ul class="plain">
-        <li>Run while your Mac is asleep. Telegram keeps what you send for a day, and it catches up.</li>
-        <li>Open reels from private accounts.</li>
-        <li>Leave the comment or the follow when a creator says "comment X and I'll send it". Instagram doesn't let apps do that. It looks for a public copy first, and if there is none it tells you what to comment. With <a href="https://github.com/lukaadzic/reel-agent/blob/main/docs/setup.md#an-instagram-account-of-its-own">an Instagram account of its own</a> it takes over from there and reads what they send.</li>
-        <li>Keep everything local. The reel's text and pictures go to Claude, and Telegram can read the chat.</li>
-      </ul>
+      <div class="head"><h2>What it can't do</h2><p class="lead">Worth knowing before you start.</p></div>
+      <dl class="rows">
+        <div><dt>Work while your Mac is asleep</dt><dd>Telegram keeps what you send for a day, and it catches up when your Mac wakes up.</dd></div>
+        <div><dt>Open private accounts</dt><dd>It only gets reels that anyone can open.</dd></div>
+        <div><dt>Comment or follow for you</dt><dd>
+          <p>When a creator says "comment X and I'll send it", it looks for a public copy first. If there is none, it tells you what to comment. Instagram doesn't let apps do that part.</p>
+          <p>With <a href="https://github.com/lukaadzic/reel-agent/blob/main/docs/setup.md#an-instagram-account-of-its-own">an Instagram account of its own</a> it takes over from there and reads what they send.</p>
+        </dd></div>
+        <div><dt>Keep everything on your Mac</dt><dd>The reel's text and pictures go to Claude, and Telegram can read the chat.</dd></div>
+      </dl>
     </section>
   </main>
 
-  <footer>
+  <footer class="small">
     <span>Built by <a href="https://lukaadzic.dev">Luka Adzic</a>, and <a href="https://github.com/lukaadzic/reel-agent/contribute">by you, if you like</a></span>
     <span><a href="https://github.com/lukaadzic/reel-agent#license">Free to use, not to sell</a></span>
     <span>Not affiliated with Instagram, TikTok, YouTube or Telegram</span>
