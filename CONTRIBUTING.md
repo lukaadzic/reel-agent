@@ -7,8 +7,8 @@ Bug fixes, better plans, more kinds of pages it can read: all welcome. By taking
 You need a Mac with Node 26, pnpm and ffmpeg.
 
 ```bash
-git clone https://github.com/lukaadzic/instagram-reel-agent.git
-cd instagram-reel-agent
+git clone https://github.com/lukaadzic/reel-agent.git
+cd reel-agent
 pnpm install
 pnpm typecheck
 pnpm test
@@ -18,7 +18,30 @@ You don't need any accounts, keys or models for this. Tests use a temporary fold
 
 To try the video part on a real reel, run `node scripts/try-reel.ts <reel url>`. That one needs the tools and models from `./setup`.
 
+## Good places to start
+
+Each of these is a real gap. Open an issue first if you want to talk it through.
+
+| What | Where | You'll need |
+|---|---|---|
+| Catch `\| "bash"` and `\| env bash`, which get past the list of refused commands today | `rust/rules` | Rust, Kani |
+| Watch every video in a post that has several, not only the first | `src/media.ts` | TypeScript, yt-dlp |
+| Run on Linux, with systemd where launchd is now | `src/service.ts`, `setup` | TypeScript, a Linux machine |
+| Write down the share menu steps for Android | `docs/setup.md` | an Android phone |
+
 ## Where things are
+
+```mermaid
+flowchart LR
+    T["telegram.ts<br/>instagram.ts"] -->|"a reel"| C["chat.ts<br/>plan, yes, build"]
+    T -->|"other work"| C
+    C --> I["ingest.ts<br/>one reel at a time"]
+    I --> M["media.ts<br/>video, speech, frames"]
+    I --> B["brief.ts<br/>what the reel says"]
+    C --> D["guide.ts, mail.ts<br/>what creators send"]
+    C --> K["task.ts<br/>Codex and its sandbox"]
+    F["fence.ts, rules.ts<br/>rust/rules"] -.->|"can refuse"| C
+```
 
 | File | What it does |
 |---|---|

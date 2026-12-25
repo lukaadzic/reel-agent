@@ -37,9 +37,9 @@ This agent reads what strangers publish and can run commands on your Mac. That's
 
 ## Reporting
 
-Use GitHub's [private vulnerability reporting](https://github.com/lukaadzic/instagram-reel-agent/security/advisories/new) and not a public issue. Say what you did and what happened. A message, page or email that gets past the checks counts, and so does anything that reaches the builder without being shown first.
+Use GitHub's [private vulnerability reporting](https://github.com/lukaadzic/reel-agent/security/advisories/new) and not a public issue. Say what you did and what happened. A message, page or email that gets past the checks counts, and so does anything that reaches the builder without being shown first.
 
-I look after this alongside other work, so give me a week to answer.
+Expect an answer within a week.
 
 ## What is proved
 

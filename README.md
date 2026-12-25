@@ -19,32 +19,24 @@
 </p>
 
 <p>
-<a href="https://github.com/lukaadzic/instagram-reel-agent/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukaadzic/instagram-reel-agent/actions/workflows/ci.yml/badge.svg"/></a>
-<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-blue"/></a>
-<img alt="Platform" src="https://img.shields.io/badge/platform-macOS-lightgrey"/>
-<a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-blueviolet"/></a>
+<a href="https://github.com/lukaadzic/reel-agent/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukaadzic/reel-agent/actions/workflows/ci.yml/badge.svg"/></a>
+<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-3b0a20"/></a>
+<a href="SECURITY.md#what-is-proved"><img alt="Safety rules proved with Kani" src="https://img.shields.io/badge/safety%20rules-proved%20with%20Kani-3b0a20"/></a>
+<img alt="Platform" src="https://img.shields.io/badge/platform-macOS-3b0a20"/>
+<a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-3b0a20"/></a>
 </p>
+
+<a href="https://reel-agent.lukaadzic.dev/#film"><img src="docs/images/launch.gif" alt="A 25-second film. Saved reels pile up. One is shared instead, a plan comes back 20 seconds later, the answer is yes, and 30 seconds later the tool is installed." width="100%"/></a>
+
+<sub><a href="https://reel-agent.lukaadzic.dev/#film">Watch it with sound</a></sub>
 
 </div>
 
-I save a lot of reels about dev tools and then never do anything with them. So I made an agent I can share them to, like I would to a friend, and it does the part I kept skipping. It works from Instagram, TikTok and YouTube Shorts.
+Dev tools get shown off in short videos, and most of them end up in a saved folder. Reel Agent is a chat you share them to instead. It works with Instagram, TikTok and YouTube Shorts, runs on your own Mac, and does nothing until you say yes.
 
-It goes something like this:
+<img src="docs/images/run.svg" alt="You share a reel about security tools. 20 seconds later the agent answers: I'd add just TruffleHog. It scans your repos for leaked keys and checks which ones still work, which nothing you have does. brew install trufflehog. Want me to do it? You say yes. 30 seconds after that: TruffleHog's installed and working. It caught a test key on the first try." width="100%"/>
 
-> **You** share a reel about a Claude Code skill
->
-> **Agent** Having a look now.
->
-> **Agent** This one's worth it. It gives your agent a checklist for cleaning up a page, and nothing you've got does that.
->
-> Install it<br/>
-> `npx skills add example/page-cleanup`
->
-> Want me to do it?
->
-> **You** yes
->
-> **Agent** Done. Say "clean up this page" in any project and it kicks in.
+A real run, shortened. The plan came 20 seconds after the share, and the tool was installed 30 seconds after the yes.
 
 ## What it does
 
@@ -60,7 +52,7 @@ It goes something like this:
 You need a Mac with [Homebrew](https://brew.sh), a Claude account that works with Claude Code, and [Telegram](https://telegram.org). About 10 minutes, and most of that is a download.
 
 ```bash
-git clone https://github.com/lukaadzic/instagram-reel-agent.git && cd instagram-reel-agent && ./setup
+git clone https://github.com/lukaadzic/reel-agent.git && cd reel-agent && ./setup
 ```
 
 It installs what's missing (Node, pnpm, yt-dlp, ffmpeg, whisper.cpp and Claude Code) and downloads the speech models, about 600 MB. Then you do one thing: send `/newbot` to @BotFather in Telegram (that's Telegram's own account for making bots), paste the token it gives you, and tap Start on the link in your terminal. Setup gives the bot its picture, description and menu. That bot is your agent. Share a reel to it and you're going.
@@ -78,23 +70,35 @@ If something goes wrong, fix it and run `./setup` again. It skips what's done an
 
 ## How it works
 
+One agent reads the reel and has no way to touch your Mac. Another can touch your Mac and gets only the steps you saw. Your yes is the only way from one to the other.
+
 ```mermaid
 flowchart LR
-    R["reel or post"] --> W["watch<br/>yt-dlp, whisper, frames"]
-    W --> P["planner<br/>web only"]
-    G["creator's DM or email"] --> C["checker<br/>no tools"]
-    C --> Q["planner<br/>web off"]
-    Q --> V["checker<br/>steps only"]
-    P --> V
+    subgraph read["Reads strangers' words. No files, no shell."]
+        direction TB
+        R["reel or post"] --> W["watch<br/>yt-dlp, whisper, frames"]
+        W --> P["planner<br/>web only"]
+        G["creator's DM or email"] --> C["checker<br/>no tools"]
+        C --> Q["planner<br/>web off"]
+        P --> V["checker<br/>steps only"]
+        Q --> V
+    end
     V --> Y{"your yes"}
-    Y --> B["builder<br/>your Mac"]
+    Y --> B
+    subgraph build["Works on your Mac. Gets only the steps."]
+        B["builder<br/>refused commands stay refused"]
+    end
 ```
 
-Everything runs on your Mac. It asks Telegram for your messages, so nothing on your Mac is open to the internet, unless you add sharing in Instagram DMs. Speech is transcribed locally, and Claude does the reading and planning. There's no server of mine in the middle.
+Everything runs on your Mac, and there's no server in the middle. It asks Telegram for your messages, so nothing on your Mac is open to the internet, unless you add sharing in Instagram DMs. Speech is transcribed locally, and Claude does the reading and planning.
+
+The first three steps happen on your Mac, the last one is Claude. Timed on an M4 Pro:
+
+<img src="docs/images/time.svg" alt="Download the reel 3.0 s, turn speech into text 3.2 s, pick 26 pictures 1.2 s, look it up and plan 17.8 s. The first three happen on your Mac, the last one is Claude." width="100%"/>
 
 ## What keeps you safe
 
-Reels, DMs, emails and web pages are written by strangers, and some of them will try things. So the agent that reads them can't touch your Mac, and the agent that can touch your Mac never reads them.
+Reels, DMs, emails and web pages are written by strangers, and some of them will try things. That's why reading and building are kept apart.
 
 - **Only you give orders.** It listens to one Telegram account, the one that sent the code from your terminal, and to your own Instagram account if you set that up. Text you forward from someone else doesn't count as yours. It reads a creator's DM only if you sent it their reel, and only for a day.
 - **Nothing runs without your yes.** You see every step first, and the builder gets exactly what you saw. The same goes for work you ask for yourself.
@@ -102,7 +106,7 @@ Reels, DMs, emails and web pages are written by strangers, and some of them will
 - **Some commands are refused**, even if you say yes. That covers downloads piped into a shell, admin rights, and anything near your keys, in the steps you see and in what the builder types. These rules, and the ones for which links may be opened, are written in Rust and [proved with Kani](SECURITY.md#what-is-proved).
 - **Your details stay yours.** It never sends a phone number or money, and the only email address it gives out is your spam one.
 
-No agent that reads the internet is unhackable, so read the steps before you say yes. The details and what I know is weak are in [SECURITY.md](SECURITY.md).
+No agent that reads the internet is unhackable, so read the steps before you say yes. [SECURITY.md](SECURITY.md) has the details, the known weak spots and what is proved.
 
 ## Limits
 
@@ -110,14 +114,20 @@ No agent that reads the internet is unhackable, so read the steps before you say
 - The Mac has to be awake and online. There's a [small helper](docs/setup.md#keep-it-running-with-the-lid-closed) that keeps it awake with the lid closed.
 - It can only open public posts. A reel from a private account won't work.
 - It can't comment on a creator's post, follow, unfollow or delete a chat, because Meta's API doesn't offer that. It asks you to do those and tells you what to undo after.
-- Setup through Telegram is new and I use the agent through Instagram DMs myself. If something trips you up, [open an issue](https://github.com/lukaadzic/instagram-reel-agent/issues).
+- Setup through Telegram is new. If something trips you up, [open an issue](https://github.com/lukaadzic/reel-agent/issues).
 - Work you text it is only as careful as the coding agent doing it, and that one can open web pages. Codex gets no internet and can only change files in one project, so anything with a commit or an install goes to Claude.
 - Some pages want proof that a person is looking. It doesn't try to get around that, it sends you the link.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). `pnpm install`, `pnpm test`, and you're in. The tests don't need any accounts or keys.
+Contributions are welcome, and you don't need any accounts, keys or models to start:
 
-## Author
+```bash
+pnpm install && pnpm test
+```
 
-Built by Luka Adzic. More work on [GitHub](https://github.com/lukaadzic). Licensed under [Apache-2.0](LICENSE). Not affiliated with Instagram, Meta, Telegram, TikTok or YouTube.
+[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code, [good places to start](CONTRIBUTING.md#good-places-to-start) and the rules that keep the agent safe. Found a way past the safety checks? Please [report it privately](SECURITY.md#reporting).
+
+## License
+
+[Apache-2.0](LICENSE). Not affiliated with Instagram, Meta, Telegram, TikTok or YouTube.

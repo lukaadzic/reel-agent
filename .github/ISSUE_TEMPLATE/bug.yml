@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Got something past the safety checks? Please [report it privately](https://github.com/lukaadzic/instagram-reel-agent/security/advisories/new) instead.
+      value: Got something past the safety checks? Please [report it privately](https://github.com/lukaadzic/reel-agent/security/advisories/new) instead.
   - type: textarea
     id: what
     attributes:
