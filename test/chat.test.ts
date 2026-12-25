@@ -5,6 +5,7 @@ import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { Chat, chatDir, installedTools, planText, readIntent, refused, reviewText } from '../src/chat.ts';
 import type { ChatDeps, Plan, PlannerReply, ReviewReply } from '../src/chat.ts';
+import { mendNode } from '../src/exec.ts';
 import { buildPlist } from '../src/service.ts';
 import { newMeta, readMeta, reelDir, writeMeta } from '../src/store.ts';
 
@@ -44,6 +45,7 @@ function deps(over: Partial<ChatDeps> = {}): ChatDeps {
     },
     route: async () => { throw new Error('not expected here'); },
     work: async () => { throw new Error('not expected here'); },
+    mend: async () => false,
     now: () => now,
     ...over,
   };
@@ -192,6 +194,57 @@ test('a setup that stops comes back with a new plan, and only yes runs it', asyn
   await chat.tick();
   assert.deepEqual(built, ['AAA', 'AAA']);
   assert.equal(planned.length, 2, 'no new plan after it worked');
+});
+
+test('an install that breaks Node is finished once Node works again, and you hear about it', async () => {
+  let broken = true;
+  const chat = new Chat(deps({
+    build: async (p) => (built.push(p.title), { ok: !broken, message: broken ? 'Locked out of the shell.' : 'Works.' }),
+    mend: async () => { const was = broken; broken = false; return was; },
+  }));
+  text(A);
+  await chat.tick();
+  now += 1000;
+  text('yes');
+  await chat.tick();
+  assert.deepEqual(built, ['AAA', 'AAA']);
+  assert.match(replies().at(-2)!, /upgraded Node too/);
+  assert.equal(replies().at(-1), 'Works.');
+  assert.equal(planned.length, 1, 'no new plan, it worked the second time');
+});
+
+test('a Node that stays broken is said once and never retried', async () => {
+  const chat = new Chat(deps({
+    build: async (p) => (built.push(p.title), { ok: true, message: 'Works.' }),
+    mend: async () => { throw new Error("Node doesn't start anymore"); },
+  }));
+  text(A);
+  await chat.tick();
+  now += 1000;
+  text('yes');
+  await chat.tick();
+  assert.deepEqual(built, ['AAA']);
+  assert.match(replies().at(-2)!, /^Node doesn't start anymore\. I can't do much/);
+});
+
+test('mendNode upgrades the Homebrew formula Node came from, and only when Node is broken', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reels-brew-')), bin = path.join(dir, 'bin'), before = process.env.PATH;
+  const script = (file: string, body: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); };
+  const keg = path.join(dir, 'Cellar', 'node@24', '24.1.0', 'bin', 'node'), log = path.join(dir, 'log');
+  script(keg, `[ -f '${dir}/fixed' ]`);
+  script(path.join(bin, 'brew'), `echo "$HOMEBREW_NO_INSTALL_CLEANUP $*" >> '${log}'; [ -f '${dir}/stuck' ] || touch '${dir}/fixed'`);
+  fs.symlinkSync(keg, path.join(bin, 'node'));
+  process.env.PATH = `${bin}:/usr/bin:/bin`;
+  try {
+    fs.writeFileSync(path.join(dir, 'stuck'), '');
+    await assert.rejects(mendNode(), /brew upgrade node@24 didn't fix it/);
+    fs.rmSync(path.join(dir, 'stuck'));
+    assert.equal(await mendNode(), true);
+    assert.equal(await mendNode(), false);
+    assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['1 upgrade node@24', '1 upgrade node@24']);
+  } finally {
+    process.env.PATH = before;
+  }
 });
 
 test('yes to a question, with no plan open, is answered with a plan and not a dead end', async () => {

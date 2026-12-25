@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod/v4';
 import { frameImages, projectIndex, reelMeta, speech, structuredOutput } from './brief.ts';
 import type { BriefInput } from './brief.ts';
-import { run } from './exec.ts';
+import { mendNode, nodeOnPath, run } from './exec.ts';
 import { addReel, readBrief } from './ingest.ts';
 import type { OnWatched } from './ingest.ts';
 import { addresses } from './fence.ts';
@@ -93,6 +93,7 @@ export interface ChatDeps {
   build: (plan: Plan, cwd: string, report: string) => Promise<BuilderReply>;
   route: (input: Pick<Context, 'history' | 'projects'> & { running: string[] }) => Promise<TaskReply>;
   work: (task: Task, cwd: string, signal: AbortSignal) => Promise<BuilderReply>;
+  mend: () => Promise<boolean>;
   now: () => number;
 }
 
@@ -358,7 +359,7 @@ function askPlanner<T>(schema: z.ZodType<T>, system: string, blocks: [string, st
   fs.mkdirSync(cwd, { recursive: true });
   const seen = path.join(cwd, `seen-${nonce}`);
   fs.writeFileSync(seen, (links ?? []).map((l) => `${l}\n`).join(''), { mode: 0o600 });
-  const fence = [{ matcher: '*', hooks: [{ type: 'command', command: fenceCommand(process.execPath, seen) }] }];
+  const fence = [{ matcher: '*', hooks: [{ type: 'command', command: fenceCommand(nodeOnPath(), seen) }] }];
   return askClaude(schema, [
     '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
     ...(links ? ['--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch', '--settings', JSON.stringify({ hooks: { PreToolUse: fence, PostToolUse: fence } })] : ['--tools', '']),
@@ -369,7 +370,7 @@ function askPlanner<T>(schema: z.ZodType<T>, system: string, blocks: [string, st
 // Runs with your own Claude settings, so your deny rules still apply. Auto mode blocks what it judges risky, and fence.ts refuses
 // the commands that never run, also when the builder comes up with one itself.
 export const shellFence = (): string =>
-  JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: fenceCommand(process.execPath, '--shell') }] }] } });
+  JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: fenceCommand(nodeOnPath(), '--shell') }] }] } });
 // The title is left out because a single plan is sent to you without it, and the builder only gets what you saw.
 const buildWithClaude: ChatDeps['build'] = ({ title: _, ...shown }, cwd, report) =>
   askClaude(BuilderReply, ['--permission-mode', 'auto', '--settings', shellFence(), '--append-system-prompt', BUILDER_PROMPT],
@@ -382,7 +383,7 @@ const routeWithClaude: ChatDeps['route'] = ({ history, projects, running }) =>
 const workWithAgent: ChatDeps['work'] = ({ agent, what }, cwd, signal) => {
   const system = `${WORKER_PROMPT}\n\n${VOICE}`;
   return agent === 'codex'
-    ? askCodex(BuilderReply, `${system}\n\nThe task:\n${what}`, fenceCommand(process.execPath, '--shell'), cwd, signal)
+    ? askCodex(BuilderReply, `${system}\n\nThe task:\n${what}`, fenceCommand(nodeOnPath(), '--shell'), cwd, signal)
     : askClaude(BuilderReply, ['--permission-mode', 'auto', '--settings', shellFence(), '--append-system-prompt', system], [{ type: 'text', text: what }], cwd, TASK_MS, signal);
 };
 
@@ -394,6 +395,7 @@ export const defaultDeps: ChatDeps = {
   build: buildWithClaude,
   route: routeWithClaude,
   work: workWithAgent,
+  mend: mendNode,
   now: Date.now,
 };
 
@@ -507,6 +509,19 @@ export class Chat {
     }
   }
 
+  // After anything that ran commands. True when Node was broken and works again.
+  private async mend(chat: string, about: string): Promise<boolean> {
+    try {
+      if (!await this.deps.mend()) return false;
+      this.say(chat, 'Homebrew swapped a library Node needs and Node stopped starting, so I upgraded Node too. It works again.', about);
+      return true;
+    } catch (err) {
+      console.error(err);
+      this.say(chat, `${reason(err)}. I can't do much until it runs again, so fix that one on your Mac first.`, about);
+      return false;
+    }
+  }
+
   private async handle(msg: Incoming): Promise<void> {
     if (msg.unreadable) return this.say(msg.chat, "I can't open that one. Copy the link and paste it here instead.");
     const now = this.deps.now();
@@ -586,7 +601,8 @@ export class Chat {
     fs.mkdirSync(cwd, { recursive: true });
     void this.deps.work({ agent, where, what }, cwd, stop.signal)
       .catch((err: unknown) => ({ ok: false, message: reason(err) }))
-      .then(({ ok, message }) => {
+      .then(async ({ ok, message }) => {
+        await this.mend(chat, TASK);
         this.running.delete(job.id);
         this.save({ jobs: this.state.jobs.filter((j) => j.id !== job.id) });
         const name = where ? ` in ${where}` : '';
@@ -722,7 +738,11 @@ export class Chat {
       const report = reportPath(reels[0] ?? 'review');
       fs.mkdirSync(cwd, { recursive: true });
       fs.mkdirSync(path.dirname(report), { recursive: true });
-      const { ok, message } = await this.deps.build(plan, cwd, report).catch((err: unknown) => ({ ok: false, message: reason(err) }));
+      const attempt = () => this.deps.build(plan, cwd, report).catch((err: unknown) => ({ ok: false, message: reason(err) }));
+      let result = await attempt();
+      // A broken Node locks the builder out of the shell halfway. Once only, and it starts by checking what is already there.
+      if (await this.mend(chat, reelId) && !result.ok) result = await attempt();
+      const { ok, message } = result;
       this.save({ busy: null });
       this.say(chat, ok ? human(message) : `${plan.title} didn't go through. ${human(message)}`, reelId);
       this.mark(reels, `${ok ? 'set up by text' : 'started but not finished'}: ${plan.title}`, ok);

@@ -139,7 +139,7 @@ export function structuredOutput(stdout: string): Record<string, unknown> {
   if (!result) throw new Error('claude printed no result event');
   if (result.is_error) throw new Error(`claude reported an error: ${oneLine(String(result.result ?? 'no detail'), 200)}`);
   const out = result.structured_output as Record<string, unknown> | undefined;
-  if (!out || typeof out !== 'object') throw new Error('claude result has no structured_output');
+  if (!out || typeof out !== 'object') throw new Error('claude stopped before it had an answer, so try that one again');
   return out;
 }
 

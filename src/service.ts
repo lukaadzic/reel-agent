@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { chatDir } from './chat.ts';
-import { run } from './exec.ts';
+import { findOnPath, nodeOnPath, run } from './exec.ts';
 import { call } from './instagram.ts';
 import { home, loadConfig } from './store.ts';
 import { PORT, registerAddress, subscribe, writeHook } from './webhook.ts';
@@ -39,18 +39,6 @@ export function buildPlist(o: { label?: string; args: string[]; periodic?: boole
 `;
 }
 
-export function findOnPath(tool: string, pathEnv: string = process.env.PATH ?? ''): string | null {
-  for (const dir of pathEnv.split(':').filter(Boolean)) {
-    try {
-      fs.accessSync(path.join(dir, tool), fs.constants.X_OK);
-      return dir;
-    } catch {
-      // not in this directory
-    }
-  }
-  return null;
-}
-
 async function load(label: string, xml: string): Promise<void> {
   const file = plistPath(label);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -78,9 +66,7 @@ function nodeAndPath(): { nodePath: string; pathEnv: string } {
   const dirs = TOOLS.map((t) => ({ t, dir: findOnPath(t) }));
   const missing = dirs.filter((d) => !d.dir).map((d) => d.t);
   if (missing.length) throw new Error(`not found on PATH: ${missing.join(', ')}`);
-  // process.execPath is a versioned Cellar path that a Homebrew upgrade deletes; the PATH entry is a stable symlink.
-  const nodeDir = findOnPath('node');
-  const nodePath = nodeDir ? path.join(nodeDir, 'node') : process.execPath;
+  const nodePath = nodeOnPath();
   // launchd starts with a bare PATH; node's own dir covers tools that are node scripts.
   const pathEnv = [...new Set([...dirs.map((d) => d.dir!), path.dirname(nodePath), '/usr/bin', '/bin'])].join(':');
   return { nodePath, pathEnv };

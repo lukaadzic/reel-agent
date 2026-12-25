@@ -35,7 +35,7 @@ const route: ChatDeps['route'] = async (input) => {
   return { message: 'Assuming the live one.', task: { agent, where: where === '-' ? '' : where!, what: what.join(' ') } };
 };
 const deps = (over: Partial<ChatDeps> = {}): ChatDeps => ({
-  addReel: no, plan: no, review: no, check: no, build: no, route, now: () => now,
+  addReel: no, plan: no, review: no, check: no, build: no, mend: async () => false, route, now: () => now,
   // Like a real process, it ends when it is told to stop.
   work: (task, cwd, signal) => new Promise((end, fail) => {
     jobs.push({ task, cwd, signal, end });

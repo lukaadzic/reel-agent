@@ -7,7 +7,8 @@ import { addReel, enqueue, ingestInbox, processReel, readBrief, resetInboxBlocke
 import type { Stages } from '../src/ingest.ts';
 import { NoMediaError } from '../src/media.ts';
 import type { BriefInput } from '../src/brief.ts';
-import { buildPlist, findOnPath } from '../src/service.ts';
+import { findOnPath } from '../src/exec.ts';
+import { buildPlist } from '../src/service.ts';
 import { home, readInboxError, readInboxLines, readMeta, readSeen, rejectedCount, reelDir, withLock, writeInboxState, writeMeta } from '../src/store.ts';
 import { BACKOFF_MS } from '../src/types.ts';
 

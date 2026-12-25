@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export function run(
   cmd: string,
@@ -27,4 +29,35 @@ export function run(
       reject(new Error(`${cmd} failed: ${tail || `exit ${code ?? signal}`}`));
     });
   });
+}
+
+export function findOnPath(tool: string, pathEnv: string = process.env.PATH ?? ''): string | null {
+  for (const dir of pathEnv.split(':').filter(Boolean)) {
+    try {
+      fs.accessSync(path.join(dir, tool), fs.constants.X_OK);
+      return dir;
+    } catch {
+      // not in this directory
+    }
+  }
+  return null;
+}
+
+// process.execPath is a versioned Cellar path that a Homebrew upgrade deletes or breaks; the PATH entry is a stable symlink.
+export function nodeOnPath(): string {
+  const dir = findOnPath('node');
+  return dir ? path.join(dir, 'node') : process.execPath;
+}
+
+// Homebrew can upgrade a library Node is linked against and leave Node itself behind. Then Node cannot start, and with it the shell check
+// and every background job. True when it was broken and works again.
+export async function mendNode(): Promise<boolean> {
+  const node = nodeOnPath();
+  const works = () => run(node, ['-v']).then(() => true, () => false);
+  if (await works()) return false;
+  const formula = /\/Cellar\/(node(?:@\d+)?)\//.exec(fs.realpathSync(node))?.[1];
+  // Without the cleanup, which would delete the version this process still runs on.
+  if (formula) await run('env', ['HOMEBREW_NO_INSTALL_CLEANUP=1', 'brew', 'upgrade', formula], { timeoutMs: 10 * 60_000 }).catch(() => {});
+  if (await works()) return true;
+  throw new Error(`Node doesn't start anymore${formula ? `, and brew upgrade ${formula} didn't fix it` : ''}`);
 }
