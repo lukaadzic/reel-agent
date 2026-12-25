@@ -149,6 +149,13 @@ export const COMMANDS = [
 export const HELP = `Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel and send it to this chat. I'll text you a plan, and nothing happens until you say yes.
 
 You can also text me something to get done on your Mac, like "fix the typo on my bakery site". You can also send /review, /status or /stop.`;
+// Telegram keeps bots out of the iPhone's row of suggested people, and its own picker follows the chat list. So this is the shortest way there is.
+export const FIND = `Two things make me quick to find when you share. You only do them once.
+
+1. In your list of chats, hold this one and tap Pin. Then I'm at the top when you share to Telegram.
+2. On an iPhone, open the share menu in any app, swipe the row of apps to the end and tap More, then Edit. Tap the plus next to Telegram, drag it to the top and tap Done.
+
+After that it's share, Telegram, me. Instagram and TikTok open their own menu first, and the iPhone's is at the end of its row of buttons.`;
 
 // "yes" must be the whole message, in as many words as you like ("yes proceed"). "yes but only for X" changes the plan, so it goes back to the planner.
 const YES = /^(?:(?:y|yes|yep|yeah|yup|go|go ahead|go for it|proceed|do it|set it up|install it|sounds good|ok|okay|sure|👍|(?:do )?(?:all|both)(?: of them)?)(?:[\s,.!]+please)?(?:[\s,.!]+|$))+$/iu;

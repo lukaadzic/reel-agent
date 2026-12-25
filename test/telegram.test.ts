@@ -5,7 +5,7 @@ import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { ApiError } from '../src/channel.ts';
 import type { Fetch } from '../src/channel.ts';
-import { chatDir, COMMANDS, HELP, parseIncoming, readIntent, sendText } from '../src/chat.ts';
+import { chatDir, COMMANDS, FIND, HELP, parseIncoming, readIntent, sendText } from '../src/chat.ts';
 import { checkToken, dress, newCode, pair, readBot, receive, send, startLink } from '../src/telegram.ts';
 
 const TOKEN = `12345678:${'a'.repeat(35)}`;
@@ -69,7 +69,7 @@ test('a new bot gets its whole profile, within what Telegram allows', async () =
   assert.deepEqual((sent.setMyCommands!.commands as { command: string }[]).map((c) => c.command), COMMANDS.map(([c]) => c));
   const icon = Buffer.from(await (sent.setMyProfilePhoto!.icon as Blob).arrayBuffer());
   assert.equal(icon.subarray(0, 3).toString('hex'), 'ffd8ff', 'Telegram only takes a JPG');
-  assert.ok(HELP.length < 4096);
+  for (const t of [HELP, FIND]) assert.ok(Buffer.byteLength(t) < 1000, 'one message, in Instagram too');
   answer = (method) => (method === 'setMyProfilePhoto' ? Response.json({ ok: false, description: `no ${TOKEN}` }, { status: 400 }) : null);
   const refused = await dress(TOKEN, http);
   assert.match(refused.join(), /^picture \(/);

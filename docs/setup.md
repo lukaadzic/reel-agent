@@ -15,6 +15,7 @@ In Instagram, TikTok or YouTube Shorts, tap share, pick Telegram, and send the r
   - `codex:` in front gives it to Codex, if you have it installed and signed in. Codex has no internet there and only changes files in one project, so commits, pushes and installs go to Claude.
   - Up to three tasks run next to each other, one per project and an hour each at most. You can keep sending reels. Ask "how's it going?" to see what's running, and `stop` ends it. What it had already changed stays.
   - It uses the project names in `projectsDir`. It won't work on its own folder while it runs from there.
+- **Quick to find when you share**: pin the bot's chat in Telegram. On an iPhone, open the share menu, swipe the row of apps to the end, tap More, then Edit, add Telegram to the favorites and drag it to the top. You do that once per phone. Telegram doesn't let bots into the row of suggested people, so the bot can't show up there. With [its own Instagram account](#an-instagram-account-of-its-own) you skip Telegram in Instagram and send reels to it like to a friend.
 - **The menu** in Telegram has `/review`, `/status`, `/stop` and `/help`. They work in Instagram DMs too, typed out.
 
 Plans expire after 24 hours. Agent runs are capped at 30 an hour.

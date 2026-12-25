@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { styleText } from 'node:util';
-import { chatDir, HELP, sendText } from './chat.ts';
+import { chatDir, FIND, HELP, sendText } from './chat.ts';
 import { run } from './exec.ts';
 import { call, connect, readAccount } from './instagram.ts';
 import { mailScript, newAddress, readMail, readMailbox, SCRIPT_URL, writeMailbox } from './mail.ts';
@@ -151,6 +151,7 @@ async function telegram(io: Io): Promise<void> {
   await startChat();
   await startIngest();
   sendText(ownerChat(), HELP);
+  sendText(ownerChat(), FIND);
   io.say('Connected.');
 }
 
