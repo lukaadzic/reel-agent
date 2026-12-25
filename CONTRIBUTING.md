@@ -67,3 +67,7 @@ flowchart LR
 - Never commit keys, account names, message contents or anything from your `~/ReelBriefs`.
 
 Commit messages are short, lowercase summaries, for example `photo posts work now`.
+
+## Who owns what
+
+Reel Agent is [free to use, but not to sell](README.md#license). What you write stays yours. By opening a pull request you let me, Luka Adzic, use it in Reel Agent and license it to others on any terms, for good and at no cost.

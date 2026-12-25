@@ -2,7 +2,7 @@
 name = "rules"
 version = "0.1.0"
 edition = "2024"
-license = "Apache-2.0"
+license-file = "../../LICENSE"
 publish = false
 description = "What the agent never does, in Rust, with proofs"
 

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Share a reel to it, get a plan, say yes.",
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Luka Adzic",
   "repository": "github:lukaadzic/reel-agent",
   "type": "module",
