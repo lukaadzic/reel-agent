@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect width="1024" height="1024" fill="#3b0a20"/>
-  <!-- an R whose bowl is a play button -->
-  <g transform="translate(512 512) scale(10) translate(-51.75 -50)" fill="#ffb8d2">
-    <rect x="24" y="17" width="16" height="66" rx="5"/>
-    <path d="M50.5 22.5 V50.5 L73.5 36.5 Z" stroke="#ffb8d2" stroke-width="11" stroke-linejoin="round"/>
-    <path d="M49 64.5 H61.5 L73 80.5 H58 Z" stroke="#ffb8d2" stroke-width="5" stroke-linejoin="round"/>
-  </g>
-</svg>
