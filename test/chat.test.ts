@@ -46,6 +46,9 @@ function deps(over: Partial<ChatDeps> = {}): ChatDeps {
     route: async () => { throw new Error('not expected here'); },
     work: async () => { throw new Error('not expected here'); },
     mend: async () => false,
+    fit: async () => ({ where: '', what: '' }),
+    attempt: async () => { throw new Error('not expected here'); },
+    clean: { groups: async () => ({ groups: [] }), tasks: async () => ({ tasks: [] }), answer: async () => ({ answer: '' }), judge: async () => ({ why: '', better: 'same' }), coin: () => true },
     now: () => now,
     ...over,
   };

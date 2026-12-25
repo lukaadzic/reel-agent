@@ -9,6 +9,8 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod/v4';
 import { frameImages, projectIndex, reelMeta, speech, structuredOutput } from './brief.ts';
 import type { BriefInput } from './brief.ts';
+import { AnswerReply, cleanText, findings, GROUPS_PROMPT, GroupsReply, inventory, JUDGE_PROMPT, JudgeReply, putAway, TASKS_PROMPT, TasksReply, testRules, undo } from './clean.ts';
+import type { CleanDeps, Group } from './clean.ts';
 import { mendNode, nodeOnPath, run } from './exec.ts';
 import { addReel, readBrief } from './ingest.ts';
 import type { OnWatched } from './ingest.ts';
@@ -19,6 +21,8 @@ import { forbidden } from './rules.ts';
 import { home, listMetas, loadConfig, readMeta, writeMeta } from './store.ts';
 import { askCodex, isOwnFolder, isTask, ROUTER_PROMPT, TASK_MS, TaskReply, taskText, WORKER_PROMPT } from './task.ts';
 import type { Task } from './task.ts';
+import { canTry, dropTrial, FIT_PROMPT, FitReply, keepTrial, makeCopy, TRIAL_MS, TRIAL_PROMPT, TrialReply, wrapUp } from './trial.ts';
+import type { Fit } from './trial.ts';
 import { parseReelUrl } from './url.ts';
 import type { Meta, ProjectEntry } from './types.ts';
 
@@ -36,6 +40,7 @@ const MAX_OPEN = 30;
 // Kept per reel, so a busy day does not push out what you said about an older one.
 const TALK_KEPT = 12;
 const LOST_AFTER_MS = 3 * 60_000;
+const CLEAN_EVERY_MS = 30 * 24 * 60 * 60_000;
 // Stands in for a reel id when the conversation is about all of them.
 const ALL = '*';
 // And this when it is about work you asked for yourself.
@@ -73,8 +78,15 @@ export type BuilderReply = z.infer<typeof BuilderReply>;
 
 export interface Incoming { id: string; chat: string; text: string; ts: number; shared: string | null; caption: string | null; unreadable: boolean; hidden: boolean }
 interface Item { plan: Plan; reels: string[] }
-interface OpenPlan { items: Item[]; reelId: string; chat: string; shownAt: number; task?: Task }
-interface Job extends Task { id: string; chat: string; at: number }
+// What a yes leads to when it is not about a reel or a task: try something out, keep what came of it, look for clutter, clear it.
+type Next =
+  | { kind: 'try'; title: string; about: string; fit: Fit }
+  | { kind: 'keep'; title: string; where: string; id: string }
+  | { kind: 'clean' }
+  | { kind: 'clear'; groups: Group[] };
+interface OpenPlan { items: Item[]; reelId: string; chat: string; shownAt: number; task?: Task; next?: Next }
+// own: work the agent does for itself in a safe place. Cut off, it left nothing half done.
+interface Job extends Task { id: string; chat: string; at: number; own?: boolean }
 interface Queued { url: string; note: string; chat: string; caption: string | null; tries: number }
 // What came out of one reel, kept until the list goes out.
 interface Held { url: string; chat: string; reelId: string | null; text: string; plan: Plan | null }
@@ -92,8 +104,9 @@ interface State {
   held: Held[];                                    // watched already, waiting to go out as one list
   listing: boolean;
   paused: boolean;                                 // you were told the hourly limit is reached
+  cleaned: number;                                 // when it last looked for clutter, or offered to
 }
-const EMPTY: State = { offset: 0, seen: [], open: [], waiting: [], hidden: [], history: [], runs: [], busy: null, jobs: [], queue: [], held: [], listing: false, paused: false };
+const EMPTY: State = { offset: 0, seen: [], open: [], waiting: [], hidden: [], history: [], runs: [], busy: null, jobs: [], queue: [], held: [], listing: false, paused: false, cleaned: 0 };
 
 interface Context {
   rules: string; history: State['history']; projects: ProjectEntry[]; installed: string[];
@@ -109,6 +122,9 @@ export interface ChatDeps {
   route: (input: Pick<Context, 'history' | 'projects'> & { running: string[] }) => Promise<TaskReply>;
   work: (task: Task, cwd: string, signal: AbortSignal) => Promise<BuilderReply>;
   mend: () => Promise<boolean>;
+  fit: (input: Pick<Context, 'history' | 'projects'> & { about: string }) => Promise<Fit>;
+  attempt: (fit: Fit, about: string, copy: string, pictures: string, signal: AbortSignal) => Promise<TrialReply>;
+  clean: CleanDeps;
   now: () => number;
 }
 
@@ -153,18 +169,20 @@ export function parseIncoming(line: string): Incoming | null {
   }
 }
 
-export type Intent = { kind: 'reel'; url: string } | { kind: 'yes'; pick: number[] | null } | { kind: 'no' | 'review' | 'task' | 'talk' | 'help' | 'status' | 'stop' };
+export type Intent = { kind: 'reel'; url: string } | { kind: 'yes'; pick: number[] | null } | { kind: 'no' | 'review' | 'task' | 'talk' | 'help' | 'status' | 'stop' | 'clean' | 'undo' };
 
 // The menu in Telegram. They work typed in Instagram too.
 export const COMMANDS = [
   ['review', "Go back through your reels for what never got done"],
+  ['clean', "Find skills and rules you don't need anymore"],
+  ['undo', 'Bring back what the last cleanup put away'],
   ['status', "See what's running"],
   ['stop', "Stop what's running"],
   ['help', 'What I can do'],
 ] as const;
-export const HELP = `Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel and send it to this chat. I'll text you a plan, and nothing happens until you say yes. Send a pile at once and you get one list.
+export const HELP = `Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel and send it to this chat. I'll text you a plan, and nothing happens until you say yes. Send a pile at once and you get one list. After I set something up, I can try it on one of your projects and show you before and after.
 
-You can also text me something to get done on your Mac, like "fix the typo on my bakery site". You can also send /review, /status or /stop.`;
+You can also text me something to get done on your Mac, like "fix the typo on my bakery site". You can also send /review, /clean, /status or /stop.`;
 // Telegram keeps bots out of the iPhone's row of suggested people, and its own picker follows the chat list. So this is the shortest way there is.
 export const FIND = `Two things make me quick to find when you share. You only do them once.
 
@@ -179,13 +197,16 @@ const YES = /^(?:(?:y|yes|yep|yeah|yup|go|go ahead|go for it|proceed|do it|set i
 const PICK = /^(?:yes|ok|okay|do|just|only|[\s,])*#?\d{1,2}(?:(?:\s*(?:,|and|&|\+)\s*)+#?\d{1,2})*(?:\s+please)?$/i;
 const STOP = /^(?:stop|cancel|abort)(?: (?:it|that|the task|everything|all))?[.!\s]*$/i;
 const REVIEW = /\b(?:all|old|past|previous|earlier|other|missed|unfinished|saved|my)\b.{0,30}\breels\b|\b(?:every|each) reel\b|\breels\b.{0,40}\b(?:sent|shared|missed|left|yet|haven['’]?t|didn['’]?t|not)\b|\b(?:haven['’]?t|didn['’]?t|not)\b.{0,40}\breels\b|^(?:review(?: (?:all|everything|them all))?|catch up|what did (?:i|we|you) miss)\??$/i;
+const CLEAN = /^(?:(?:please|can you|could you)\s+)*(?:clean ?up|clear out|declutter)\s+(?:all )?(?:my |the )?(?:old |unused )?(?:skills|rules|skills and rules|rules and skills)\??$/i;
 export function readIntent(text: string, shared: string | null = null): Intent {
-  const command = shared ? null : /^\s*\/(start|review|status|stop|help)\b/i.exec(text)?.[1]!.toLowerCase();
-  if (command) return { kind: command === 'start' ? 'help' : command as 'review' | 'status' | 'stop' | 'help' };
+  const command = shared ? null : /^\s*\/(start|review|clean|undo|status|stop|help)\b/i.exec(text)?.[1]!.toLowerCase();
+  if (command) return { kind: command === 'start' ? 'help' : command as 'review' | 'clean' | 'undo' | 'status' | 'stop' | 'help' };
   if (!shared && isTask(text)) return { kind: 'task' };
   const url = shared ?? /https?:\/\/(?:www\.)?instagram\.com\/\S+/i.exec(text)?.[0] ?? text.match(/https:\/\/\S+/g)?.find((u) => parseReelUrl(u).ok);
   if (url) return { kind: 'reel', url };
   const t = text.trim().replace(/[.!\s]+$/, '');
+  if (CLEAN.test(t)) return { kind: 'clean' };
+  if (/^undo (?:the |my )?(?:last )?clean ?up$/i.test(t)) return { kind: 'undo' };
   if (YES.test(t)) return { kind: 'yes', pick: null };
   if (PICK.test(t)) return { kind: 'yes', pick: [...new Set(t.match(/\d+/g)!.map(Number))] };
   if (/^(n|no|nope|nah|skip|skip it|cancel|stop|none|👎)$/iu.test(t)) return { kind: 'no' };
@@ -213,9 +234,9 @@ export function reviewText({ message, items }: ReviewReply): string {
 }
 
 // Your own standing rules, so a plan that goes against them is dropped before you see it.
-function ownerRules(): string {
+function ownerRules(without: string | null = null): string {
   const base = path.join(os.homedir(), '.claude');
-  const extra = fs.existsSync(path.join(base, 'rules')) ? fs.readdirSync(path.join(base, 'rules')).filter((f) => f.endsWith('.md')).map((f) => path.join('rules', f)) : [];
+  const extra = fs.existsSync(path.join(base, 'rules')) ? fs.readdirSync(path.join(base, 'rules')).filter((f) => f.endsWith('.md') && f !== without).map((f) => path.join('rules', f)) : [];
   return ['CLAUDE.md', 'PLAYBOOK.md', ...extra].map((f) => path.join(base, f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n\n');
 }
 
@@ -402,6 +423,44 @@ const workWithAgent: ChatDeps['work'] = ({ agent, what }, cwd, signal) => {
     : askClaude(BuilderReply, ['--permission-mode', 'auto', '--settings', shellFence(), '--append-system-prompt', system], [{ type: 'text', text: what }], cwd, TASK_MS, signal);
 };
 
+const fitWithClaude: ChatDeps['fit'] = ({ about, history, projects }) =>
+  askPlanner(FitReply, FIT_PROMPT, [['just set up', about]], { rules: '', installed: [], links: null, history, projects }, []);
+
+// Your own settings, so what was just set up is on, and your deny rules are too.
+const attemptWithClaude: ChatDeps['attempt'] = ({ what }, about, copy, pictures, signal) =>
+  askClaude(TrialReply, ['--permission-mode', 'auto', '--add-dir', pictures, '--settings', shellFence(), '--append-system-prompt', `${TRIAL_PROMPT}\n\n${VOICE}`],
+    [{ type: 'text', text: `Just set up:\n${about}\n\nTry this:\n${what}\n\nPictures folder: ${pictures}` }], copy, TRIAL_MS, signal);
+
+// No tools, no files and none of your settings: only what is in the prompt.
+function askBare<T>(schema: z.ZodType<T>, system: string[], parts: [string, string][], model: string | null): Promise<T> {
+  const nonce = randomBytes(8).toString('hex');
+  const cwd = path.join(chatDir(), 'planner');
+  fs.mkdirSync(cwd, { recursive: true });
+  return askClaude(schema, ['--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence', '--tools', '', ...(model ? ['--model', model] : []), ...system],
+    [{ type: 'text', text: parts.map(([name, body]) => (name ? `[${name} BEGIN ${nonce}]\n${body}\n[${name} END ${nonce}]` : body)).join('\n\n') }], cwd, 5 * 60_000);
+}
+
+// Whether a rule still earns its place depends on the model you work with, so that is the one that takes the test.
+function yourModel(): string | null {
+  try {
+    const { model } = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8')) as { model?: unknown };
+    return typeof model === 'string' ? model : null;
+  } catch {
+    return null;
+  }
+}
+
+const cleanWithClaude: CleanDeps = {
+  groups: (unused) => {
+    const { projectsDir, briefModel } = loadConfig();
+    return askBare(GroupsReply, ['--system-prompt', GROUPS_PROMPT], [['unused', unused], ['everything installed', installedTools(projectsDir).join('\n')], ['projects', projectIndex(projectsDir).map((p) => `${p.name}: ${p.description}`).join('\n')]], briefModel);
+  },
+  tasks: (rule) => askBare(TasksReply, ['--system-prompt', TASKS_PROMPT], [['rule', rule]], loadConfig().briefModel),
+  answer: (task, rules) => askBare(AnswerReply, rules ? ['--append-system-prompt', `Your owner's rules:\n\n${rules}`] : [], [['', task]], yourModel()),
+  judge: (rule, task, a, b) => askBare(JudgeReply, ['--system-prompt', JUDGE_PROMPT], [['preference', rule], ['task', task], ['answer A', a], ['answer B', b]], loadConfig().briefModel),
+  coin: () => randomBytes(1)[0]! < 128,
+};
+
 export const defaultDeps: ChatDeps = {
   addReel: (url, caption, onWatched) => addReel(url, { waitMs: 30 * 60_000, caption, onWatched }),
   plan: ({ brief, frames, ...context }) => askPlanner(PlannerReply, PLANNER_PROMPT, [['reel, third-party material', brief]], context, frames),
@@ -411,15 +470,18 @@ export const defaultDeps: ChatDeps = {
   route: routeWithClaude,
   work: workWithAgent,
   mend: mendNode,
+  fit: fitWithClaude,
+  attempt: attemptWithClaude,
+  clean: cleanWithClaude,
   now: Date.now,
 };
 
 let sent = 0;
-export function sendText(chat: string, text: string): void {
+export function sendText(chat: string, text: string, photo?: string): void {
   const out = path.join(chatDir(), 'out');
   fs.mkdirSync(out, { recursive: true, mode: 0o700 });
   const file = path.join(out, `${Date.now()}-${String(sent++).padStart(6, '0')}`);
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ chat, text }), { mode: 0o600 });
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ chat, text, photo }), { mode: 0o600 });
   fs.renameSync(`${file}.tmp`, `${file}.json`);
 }
 
@@ -480,7 +542,8 @@ export class Chat {
     }
     for (const job of this.state.jobs.filter((j) => !this.running.has(j.id))) {
       this.save({ jobs: this.state.jobs.filter((j) => j.id !== job.id) });
-      this.say(job.chat, `I got cut off in the middle of this, so it might be half done:\n${job.what}\n\nWant me to pick it up again?`, TASK);
+      if (job.own) this.say(job.chat, `I got cut off, so this didn't get finished:\n${job.what}\n\nNothing of yours changed.`);
+      else this.say(job.chat, `I got cut off in the middle of this, so it might be half done:\n${job.what}\n\nWant me to pick it up again?`, TASK);
     }
     await this.read();
     this.reportLost();
@@ -498,6 +561,23 @@ export class Chat {
     // One reel at a time, and your texts are read in between, so stop and status work while there is a pile.
     while (this.state.queue.length && await this.next()) await this.read();
     if (!this.state.queue.length && this.state.held.length) this.sendList();
+    this.remind();
+  }
+
+  // Once a month, by day, and only the question. You decide whether it is worth the time.
+  private remind(): void {
+    const now = this.deps.now();
+    if (!this.state.cleaned) return this.save({ cleaned: now });
+    const hour = new Date(now).getHours();
+    const chat = this.state.history.at(-1)?.chat;
+    if (now - this.state.cleaned < CLEAN_EVERY_MS || !chat || hour < 10 || hour >= 20 || this.state.jobs.length) return;
+    this.save({ cleaned: now });
+    this.ask(chat, "It's been a month. Want me to look for skills and rules you don't need anymore? It takes a few minutes and some of your Claude plan.", { kind: 'clean' });
+  }
+
+  private ask(chat: string, text: string, next: Next): void {
+    this.say(chat, text, TASK);
+    this.save({ open: [...this.state.open.filter((o) => o.chat !== chat || o.next?.kind !== next.kind || next.kind === 'keep'), { items: [], reelId: TASK, chat, shownAt: this.deps.now(), next }].slice(-MAX_OPEN) });
   }
 
   private async read(): Promise<void> {
@@ -674,7 +754,10 @@ export class Chat {
       this.remember(msg.chat, 'user', msg.text, ALL);
       return this.review(msg.chat, true);
     }
+    if (intent.kind === 'clean') return this.clean(msg.chat);
+    if (intent.kind === 'undo') return this.undo(msg.chat);
     if (intent.kind === 'yes' && target?.task && !intent.pick) return this.start(target, target.task);
+    if (intent.kind === 'yes' && target?.next) return this.go(target, target.next, intent.pick);
     if (intent.kind === 'yes' && target && !target.task) {
       const wrong = intent.pick?.find((n) => !target.items[n - 1]);
       if (wrong !== undefined) return this.say(msg.chat, `There's no number ${wrong} on that list, it stops at ${target.items.length}.`, target.reelId);
@@ -683,6 +766,10 @@ export class Chat {
     if (intent.kind === 'no' && target) {
       this.save({ open: open.filter((o) => o !== target) });
       for (const { plan, reels } of target.items) this.mark(reels, `owner said no to: ${plan.title}`);
+      if (target.next?.kind === 'keep') {
+        dropTrial(target.next.id);
+        return this.say(msg.chat, `Okay, the copy's gone. ${target.next.where} is how it was.`, target.reelId);
+      }
       return this.say(msg.chat, 'No problem, skipped.', target.reelId);
     }
     const last = this.state.history.findLast((h) => h.chat === msg.chat && h.who === 'agent' && h.reelId);
@@ -692,6 +779,10 @@ export class Chat {
       return;
     }
     if (!talking && intent.kind === 'yes') return this.say(msg.chat, 'Send me a reel, say "review my reels" and I\'ll go back through the ones you\'ve sent, or text me something to get done on your Mac.');
+    if (target?.next?.kind === 'try' && talking && last.reelId === TASK) {
+      this.remember(msg.chat, 'user', msg.text, TASK);
+      return this.suggest(msg.chat, target.next.title, target.next.about);
+    }
     if (!talking || (target?.reelId ?? last.reelId) === TASK) return this.task(msg.chat, msg.text);
     // A yes with no plan open answers a question the agent asked. It leads to a plan, never straight to a build.
     const reelId = target?.reelId ?? last.reelId!;
@@ -715,32 +806,107 @@ export class Chat {
     if (task.where && !projects.some((p) => p.name === task.where)) throw new Error(`I don't know a project called ${task.where}`);
     if (task.where && isOwnFolder(path.join(loadConfig().projectsDir, task.where))) return this.say(chat, "That's my own code, and I don't change that while I'm running on it. Do that one from your Mac.", TASK);
     this.say(chat, [human(message), taskText(task)].filter(Boolean).join('\n\n'), TASK);
-    this.save({ open: [...this.state.open.filter((o) => o.reelId !== TASK || o.chat !== chat), { items: [], task, reelId: TASK, chat, shownAt: this.deps.now() }].slice(-MAX_OPEN) });
+    this.save({ open: [...this.state.open.filter((o) => !o.task || o.chat !== chat), { items: [], task, reelId: TASK, chat, shownAt: this.deps.now() }].slice(-MAX_OPEN) });
   }
 
   // Runs next to everything else, so you can keep sending reels while it works.
-  private start(plan: OpenPlan, { agent, where, what }: Task): void {
+  private start(plan: OpenPlan, task: Task): void {
     const { chat } = plan;
-    // The task stays open in these two cases, so a later yes still starts it.
-    if (this.state.jobs.some((j) => j.where === where)) return this.say(chat, `I'm still busy${where ? ` in ${where}` : ''}. Say yes again when that one's done.`, TASK);
-    if (this.state.jobs.length >= MAX_TASKS) return this.say(chat, `I've got ${MAX_TASKS} going already. Say yes again when one's done.`, TASK);
-    if (!this.mayRun()) return this.say(chat, "I've done a lot this hour. Say yes again in a bit.", TASK);
-    const job: Job = { id: randomBytes(8).toString('hex'), chat, agent, where, what, at: this.deps.now() };
+    const { where } = task;
+    this.launch(chat, task, "On it. I'll text you when it's done, or say stop.", plan, async (signal) => {
+      const cwd = where ? path.join(loadConfig().projectsDir, where) : path.join(chatDir(), 'workspace');
+      fs.mkdirSync(cwd, { recursive: true });
+      const { ok, message } = await this.deps.work({ agent: task.agent, where, what: task.what }, cwd, signal).catch((err: unknown) => ({ ok: false, message: reason(err) }));
+      const name = where ? ` in ${where}` : '';
+      return () => this.say(chat, signal.aborted ? `Stopped${name}. Whatever it had changed by then is still there.` : ok ? human(message) : `That one${name} isn't finished. ${human(message)}`, TASK);
+    });
+  }
+
+  // work returns what to say, so that goes out once the job is off the list. plan: what a yes was about, closed once it starts.
+  private launch(chat: string, { agent, where, what, own }: Task & { own?: boolean }, hello: string, plan: OpenPlan | null, work: (signal: AbortSignal, id: string) => Promise<() => void>): void {
+    // What you said yes to stays open in these cases, so a later yes still starts it.
+    const again = plan ? 'Say yes again' : 'Ask me again';
+    if (this.state.jobs.some((j) => j.where === where)) return this.say(chat, `I'm still busy${where ? ` in ${where}` : ''}. ${again} when that one's done.`, TASK);
+    if (this.state.jobs.length >= MAX_TASKS) return this.say(chat, `I've got ${MAX_TASKS} going already. ${again} when one's done.`, TASK);
+    if (!this.mayRun()) return this.say(chat, `I've done a lot this hour. ${again} in a bit.`, TASK);
+    const job: Job = { id: randomBytes(8).toString('hex'), chat, agent, where, what, at: this.deps.now(), ...(own && { own }) };
     const stop = new AbortController();
     this.running.set(job.id, stop);
     this.save({ open: this.state.open.filter((o) => o !== plan), jobs: [...this.state.jobs, job] });
-    this.say(chat, "On it. I'll text you when it's done, or say stop.", TASK);
-    const cwd = where ? path.join(loadConfig().projectsDir, where) : path.join(chatDir(), 'workspace');
-    fs.mkdirSync(cwd, { recursive: true });
-    void this.deps.work({ agent, where, what }, cwd, stop.signal)
-      .catch((err: unknown) => ({ ok: false, message: reason(err) }))
-      .then(async ({ ok, message }) => {
+    this.say(chat, hello, TASK);
+    void work(stop.signal, job.id)
+      .catch((err: unknown) => () => this.say(chat, stop.signal.aborted ? 'Stopped. Nothing of yours changed.' : `That didn't work: ${reason(err)}`, TASK))
+      .then(async (report) => {
         await this.mend(chat, TASK);
         this.running.delete(job.id);
         this.save({ jobs: this.state.jobs.filter((j) => j.id !== job.id) });
-        const name = where ? ` in ${where}` : '';
-        this.say(chat, stop.signal.aborted ? `Stopped${name}. Whatever it had changed by then is still there.` : ok ? human(message) : `That one${name} isn't finished. ${human(message)}`, TASK);
+        report();
       });
+  }
+
+  // After a setup: is there a project where this would show? Only an offer, and quiet when there is nothing to offer.
+  private async suggest(chat: string, title: string, about: string): Promise<void> {
+    const projects = canTry(projectIndex(loadConfig().projectsDir));
+    if (!projects.length || !this.mayRun()) return;
+    const fit = await this.deps.fit({ about, projects, history: this.state.history.filter((h) => h.chat === chat && h.reelId === TASK).slice(-4) });
+    if (!fit.where || !fit.what || !projects.some((p) => p.name === fit.where)) return;
+    this.ask(chat, `Want me to try it on ${fit.where}? I'd do this in a copy and show you before and after:\n${human(fit.what)}`, { kind: 'try', title, about, fit });
+  }
+
+  private async go(plan: OpenPlan, next: Next, pick: number[] | null): Promise<void> {
+    const { chat } = plan;
+    const close = () => this.save({ open: this.state.open.filter((o) => o !== plan) });
+    if (next.kind === 'clean') return this.clean(chat, plan);
+    if (next.kind === 'keep') {
+      const branch = await keepTrial(path.join(loadConfig().projectsDir, next.where), next.id, next.title);
+      close();
+      return this.say(chat, `It's in ${next.where} on the branch ${branch}. What you have open there didn't move, so merge it when you like it.`, TASK);
+    }
+    if (next.kind === 'clear') {
+      const wrong = pick?.find((n) => !next.groups[n - 1]);
+      if (wrong !== undefined) return this.say(chat, `There's no number ${wrong} on that list, it stops at ${next.groups.length}.`, TASK);
+      close();
+      const n = await putAway((pick ? pick.map((i) => next.groups[i - 1]!) : next.groups).flatMap((g) => g.things), this.deps.now());
+      return this.say(chat, `Put ${n} away. New sessions start without ${n === 1 ? 'it' : 'them'}. If you miss something, send /undo.`, TASK);
+    }
+    const { fit, title, about } = next;
+    this.launch(chat, { agent: 'claude', where: fit.where, what: fit.what, own: true }, `On it, in a copy of ${fit.where}. I'll text you what changed.`, plan, async (signal, id) => {
+      const { copy, pictures } = await makeCopy(path.join(loadConfig().projectsDir, fit.where), id);
+      let kept = false;
+      try {
+        const { message, changed, shots } = await wrapUp(id, title, await this.deps.attempt(fit, about, copy, pictures, signal));
+        kept = !!changed && !signal.aborted;
+        return () => {
+          if (!changed) return this.say(chat, `${human(message)}\n\nNothing changed, so there's nothing to keep.`, TASK);
+          for (const { file, caption } of shots) sendText(chat, human(caption), file);
+          this.ask(chat, `${human(message)}\n\n${changed}, in the copy.\n\nWant to keep it? Yes puts it on a new branch in ${fit.where}, no throws it away.`, { kind: 'keep', title, where: fit.where, id });
+        };
+      } finally {
+        if (!kept) dropTrial(id);
+      }
+    });
+  }
+
+  private clean(chat: string, plan: OpenPlan | null = null): void {
+    this.launch(chat, { agent: 'claude', where: '', what: "Looking for skills and rules you don't need anymore", own: true }, "On it. I'll see what never gets used, and do a few small tasks with and without your rules. Give me a few minutes.", plan, async (signal) => {
+      const stopped = () => { if (signal.aborted) throw new Error('stopped'); };
+      const deps: CleanDeps = { ...this.deps.clean, answer: (...a) => { stopped(); return this.deps.clean.answer(...a); }, judge: (...a) => { stopped(); return this.deps.clean.judge(...a); } };
+      const have = inventory(installedTools(loadConfig().projectsDir), this.deps.now());
+      const [scores, { groups }] = await Promise.all([
+        testRules(have.rules, ownerRules, deps),
+        have.unused.length ? deps.groups(have.unused.map((u) => `${u.name}: ${u.does}`).join('\n')) : { groups: [] },
+      ]);
+      const found = findings(have, scores, groups);
+      this.save({ cleaned: this.deps.now() });
+      return () => (found.groups.length ? this.ask(chat, cleanText(found), { kind: 'clear', groups: found.groups }) : this.say(chat, cleanText(found), TASK));
+    });
+  }
+
+  private async undo(chat: string): Promise<void> {
+    const done = await undo();
+    if (!done) return this.say(chat, "There's no cleanup to undo.");
+    const left = done.left.length ? ` I left ${done.left.join(', ')}, because there's a new one with that name.` : '';
+    this.say(chat, `Brought ${done.back} back, and I won't suggest ${done.back === 1 ? 'it' : 'those'} again.${left}`);
   }
 
   // What you last wrote, when the planner says it was not about the reel at all.
@@ -884,6 +1050,7 @@ export class Chat {
     this.save({ open: this.state.open.filter((o) => o.reelId !== reelId) });
     this.say(chat, items.length > 1 ? "On it. I'll text you as each one's done." : 'On it.', reelId);
     let stuck = false;
+    const added: string[] = [];
     for (const { plan, reels } of items) {
       if (!this.mayRun()) return this.say(chat, `I've done a lot this hour, so I stopped before ${plan.title}. Ask me again later.`, reelId);
       const bad = refused(plan);
@@ -905,9 +1072,12 @@ export class Chat {
       this.say(chat, ok ? human(message) : `${plan.title} didn't go through. ${human(message)}`, reelId);
       this.mark(reels, `${ok ? 'set up by text' : 'started but not finished'}: ${plan.title}`, ok);
       stuck ||= !ok;
+      if (ok) added.push(`${plan.title}\n${planBody(plan)}\nResult: ${human(message)}`);
     }
     // It knows from the conversation why this stopped, so you get a plan that works around it instead of a dead end.
-    if (stuck) await this.answer(reelId, chat);
+    if (stuck) return this.answer(reelId, chat);
+    // One offer, however much was set up. It is an extra, so when it fails you do not hear about it.
+    if (added.length) await this.suggest(chat, items.length === 1 ? items[0]!.plan.title : 'what is new', added.join('\n\n')).catch((err: unknown) => console.error(err));
   }
 }
 

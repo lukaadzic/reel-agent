@@ -174,7 +174,9 @@ export function sharedUrl(m: Json): string | null {
 export async function send(http: Fetch = fetch): Promise<void> {
   const a = readAccount();
   if (!a?.ownerId) return;
-  await deliver((chat) => !isTelegram(chat), MAX_BYTES, (text) => call(a.token, `/${a.id}/messages`, {}, { recipient: { id: a.ownerId }, message: { text } }, http));
+  await deliver((chat) => !isTelegram(chat), MAX_BYTES, (text, photo) =>
+    // Instagram only takes pictures from a public address, and yours stay on your Mac.
+    call(a.token, `/${a.id}/messages`, {}, { recipient: { id: a.ownerId }, message: { text: photo ? `${text}\n${photo}` : text } }, http));
 }
 
 // Sending looks at a local folder, so it can check far more often than Meta's rate limit lets receiving do.

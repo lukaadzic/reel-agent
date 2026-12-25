@@ -11,10 +11,14 @@ This agent reads what strangers publish and can run commands on your Mac. That's
 | Planner, for what a creator sent | yes, after the check | no | no |
 | Builder | only what its own steps open | yes | yes, after your yes and with your Claude deny rules |
 | Claude, for work you text it | what it opens while working | yes | yes, after your yes and with your Claude deny rules |
+| Claude, trying something on a copy | what it opens while working | yes | yes, after your yes and with your Claude deny rules. It's told to stay in the copy |
+| Cleanup | what skills say about themselves | no | no |
 | Codex, for work you text it | what's in the project | cached search only | one project, no keys, no internet from the shell |
 
 - Every set of steps goes past the checker before you see it, whatever it came from. A link you paste yourself counts as yours: the planner opens it like a page from a reel.
 - Work you text it starts from your own words. No reel, DM or page goes into it, and you see the task word for word before you say yes. A reel can't start one. It won't work on its own folder, and `stop` ends what's running.
+- A trial runs in a copy made from git, so without files git ignores, like `.env`, and without a remote to push to. What changed is read from git and not taken from the agent, and it only sends pictures from its own folder. The copy is not a sandbox: it has the same rights on your Mac as the builder.
+- A cleanup shows every name before anything moves. Code does the moving, no model does, and only things that were on the list of unused ones can be on yours.
 - Codex doesn't know your Claude deny rules, so it runs in its own sandbox: it writes only in the project, can't read `.env`, `~/.ssh` or the agent's keys, and every command goes past the same list. Your Codex config and its MCP servers are left out.
 - Code opens the links creators send, not a model. It only connects to public addresses over https. Pages built by scripts open in a hidden Chrome with an empty profile that has none of your logins.
 - PDFs are never opened on your Mac. The model reads them.

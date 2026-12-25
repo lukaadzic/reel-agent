@@ -44,17 +44,17 @@ export function split(text: string, maxBytes: number): string[] {
 }
 
 // Sends what waits in out/ for one channel. mine says whether a chat is on it, because you can have both.
-export async function deliver(mine: (chat: string) => boolean, maxBytes: number, post: (text: string) => Promise<unknown>): Promise<void> {
+export async function deliver(mine: (chat: string) => boolean, maxBytes: number, post: (text: string, photo?: string) => Promise<unknown>): Promise<void> {
   const out = path.join(chatDir(), 'out');
   if (!fs.existsSync(out)) return;
   for (const f of fs.readdirSync(out).filter((x) => x.endsWith('.json')).sort()) {
     const file = path.join(out, f);
-    const { chat, text } = JSON.parse(fs.readFileSync(file, 'utf8')) as { chat: string; text: string };
+    const { chat, text, photo } = JSON.parse(fs.readFileSync(file, 'utf8')) as { chat: string; text: string; photo?: string };
     if (!mine(chat)) continue;
     const parts = split(text, maxBytes);
     try {
       while (parts.length) {
-        await post(parts[0]!);
+        await post(parts[0]!, photo);
         parts.shift();
         // Keep only what is left, so a retry does not send the first half twice.
         if (parts.length) fs.writeFileSync(file, JSON.stringify({ chat, text: parts.join('\n\n') }), { mode: 0o600 });

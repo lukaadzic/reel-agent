@@ -72,6 +72,9 @@ If something goes wrong, fix it and run `./setup` again. It skips what's done an
 - **Watches the whole reel.** Speech, what's on screen, and the caption. Instagram photo posts too, every slide.
 - **Checks before it suggests.** It looks up the real repo or docs and compares them with the tools and rules you already have, so you don't end up with the same thing twice.
 - **Gets the gated stuff.** When a creator says "comment X and I'll send it", it first looks for a public copy. Give the agent [its own Instagram account](docs/setup.md#an-instagram-account-of-its-own) and it does most of the rest: you leave the comment, it reads their DM, answers their bot and opens the link. With `pnpm reels setup mail` it also reads guides that only come by email.
+- **Takes a whole pile.** Send ten reels in a row and you get one numbered list back, with every one of them on it. Answer `1 and 3`, or `yes` for all.
+- **Shows you if it was worth it.** After it sets something up, it can try it on a copy of one of your projects and send you before and after. You keep it as a new branch or throw it away.
+- **Clears out what you don't need.** Models get better, and old rules and skills start getting in the way. Once a month it asks if it should look for ones you never use, and tests your rules by doing the same small tasks with and without them. Nothing gets deleted, and `/undo` brings it all back.
 - **Remembers.** Text `review my reels` and it goes back through everything you sent and lists what you never got to.
 - **Takes other work too.** Text it "fix the typo on my bakery site" and it hands that to Claude Code on your Mac, after your yes, and texts you when it's done. Start with `codex:` to use Codex.
 - **Works with your coding agent.** Claude Code and Codex can look up your reels through a small MCP server.

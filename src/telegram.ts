@@ -160,8 +160,14 @@ export async function receive(http: Fetch = fetch): Promise<void> {
 export async function send(http: Fetch = fetch): Promise<void> {
   const bot = readBot();
   if (!bot) return;
-  await deliver((chat) => chat === `${PREFIX}${bot.ownerId}`, MAX_BYTES, (text) =>
-    ask(bot.token, 'sendMessage', { chat_id: bot.ownerId, text, link_preview_options: { is_disabled: true } }, http));
+  await deliver((chat) => chat === `${PREFIX}${bot.ownerId}`, MAX_BYTES, (text, photo) => {
+    if (!photo) return ask(bot.token, 'sendMessage', { chat_id: bot.ownerId, text, link_preview_options: { is_disabled: true } }, http);
+    const form = new FormData();
+    form.set('chat_id', String(bot.ownerId));
+    form.set('caption', text.slice(0, 1000));
+    form.set('photo', new Blob([fs.readFileSync(photo)], { type: 'image/png' }), 'picture.png');
+    return ask(bot.token, 'sendPhoto', form, http);
+  });
 }
 
 export const isTelegram = (chat: string): boolean => chat.startsWith(PREFIX);
