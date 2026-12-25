@@ -8,6 +8,7 @@
 <link rel="canonical" href="https://reel-agent.lukaadzic.dev/">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#ffb8d2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a0617" media="(prefers-color-scheme: dark)">
@@ -16,17 +17,23 @@
 <meta property="og:title" content="Reel Agent">
 <meta property="og:description" content="Share a reel to it. It watches the reel, texts you a plan, and sets it up on your Mac if you say yes.">
 <meta property="og:image" content="https://reel-agent.lukaadzic.dev/og.png">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="Share a reel. Say yes. It&#39;s set up.">
 <meta name="twitter:card" content="summary_large_image">
 <style>
   /* Two inks: burgundy on pink, swapped in the dark. The mark and the word "Yes" are the only big things. */
+  /* Drawn by the Braille Institute so that people with low vision can tell every letter apart */
+  @font-face { font-family: "Atkinson Next"; src: url("/fonts/atkinson-next.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+  @font-face { font-family: "Atkinson Mono"; src: url("/fonts/atkinson-mono.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
   :root {
     --ground: #ffb8d2;
     --ink: #3b0a20;
     --soft: rgb(59 10 32 / 0.78);
     --line: rgb(59 10 32 / 0.2);
     --pale: #ffe3ee;
-    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Atkinson Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: "Atkinson Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
     /* Every text on the page is one of these */
     --title: clamp(2.125rem, 5.2vw, 4.25rem);
     --card: clamp(1.625rem, 2.8vw, 2.25rem);
@@ -47,7 +54,7 @@
 
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-  body { margin: 0; overflow-x: clip; background: var(--ground); color: var(--ink); font: var(--body)/1.5 var(--sans); letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body { margin: 0; overflow-x: clip; background: var(--ground); color: var(--ink); font: var(--body)/1.5 var(--sans); letter-spacing: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   .page { max-width: 76rem; margin: 0 auto; padding: 0 clamp(1.25rem, 4vw, 3rem); }
   p, h1, h2, h3, ol, ul, dl, dt, dd { margin: 0; padding: 0; }
   p, dd, li { text-wrap: pretty; }
@@ -57,19 +64,19 @@
   ::selection { background: var(--ink); color: var(--ground); }
   .you ::selection, .cmd::selection, .install ::selection, .two > div + div ::selection { background: var(--ground); color: var(--ink); }
 
-  header { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; font-weight: 700; font-size: 1.25rem; letter-spacing: -0.04em; }
+  header { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; font-weight: 700; font-size: 1.3125rem; letter-spacing: -0.03em; }
   header svg { width: 1.55rem; height: 1.75rem; }
-  header a { margin-left: auto; font-size: var(--body); letter-spacing: -0.02em; }
+  header a { margin-left: auto; font-size: var(--body); letter-spacing: -0.01em; }
 
-  .lead { font-weight: 500; font-size: var(--lead); line-height: 1.36; letter-spacing: -0.022em; }
-  .small { color: var(--soft); font-size: var(--small); letter-spacing: -0.005em; }
+  .lead { font-weight: 500; font-size: var(--lead); line-height: 1.36; letter-spacing: -0.012em; }
+  .small { color: var(--soft); font-size: var(--small); }
 
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--gap); padding: clamp(2rem, 6vw, 5rem) 0 clamp(3rem, 6vw, 5rem); }
-  h1 { grid-column: 1; font-weight: 700; font-size: clamp(3.4rem, 10.2vw, 8rem); line-height: 0.88; letter-spacing: -0.062em; }
+  h1 { grid-column: 1; font-weight: 700; font-size: clamp(3.4rem, 10.2vw, 8rem); line-height: 0.9; letter-spacing: -0.048em; word-spacing: -0.09em; }
   .hero > svg { grid-area: 1 / 2 / 4 / 3; align-self: stretch; width: clamp(11rem, 29vw, 22rem); height: auto; }
   .hero > .lead { grid-column: 1; max-width: 35rem; margin-top: 2.25rem; }
   .go { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
-  .button { padding: 1rem 1.6rem; border-radius: 99rem; background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; text-decoration: none; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .button { padding: 1rem 1.6rem; border-radius: 99rem; background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; text-decoration: none; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .button:hover { transform: scale(1.03); }
   .button:active { transform: scale(0.98); }
 
@@ -78,8 +85,8 @@
   section > * { min-width: 0; }
   .head, .rows > div { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--gap); }
   .head { align-items: last baseline; }
-  h2 { max-width: 15ch; font-weight: 700; font-size: var(--title); line-height: 0.98; letter-spacing: -0.05em; text-wrap: balance; }
-  h3 { font-weight: 700; font-size: var(--card); line-height: 1; letter-spacing: -0.045em; }
+  h2 { max-width: 15ch; font-weight: 700; font-size: var(--title); line-height: 1; letter-spacing: -0.04em; word-spacing: -0.07em; text-wrap: balance; }
+  h3 { font-weight: 700; font-size: var(--card); line-height: 1; letter-spacing: -0.035em; word-spacing: -0.05em; }
   video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #ffb8d2; }
   .film { padding-top: 0; border: 0; }
 
@@ -89,22 +96,22 @@
   .log time { padding: 0 0.25rem; color: var(--soft); font-size: var(--small); font-variant-numeric: tabular-nums; }
   .log > li > div { display: grid; gap: var(--near); max-width: min(42rem, 92%); padding: 1.25rem 1.5rem; border-radius: var(--radius) var(--radius) var(--radius) 0.4rem; background: var(--pale); }
   .log > .you { justify-items: end; }
-  .log > .you > div { border-radius: var(--radius) var(--radius) 0.4rem var(--radius); background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.02em; }
+  .log > .you > div { border-radius: var(--radius) var(--radius) 0.4rem var(--radius); background: var(--ink); color: var(--ground); font-weight: 700; letter-spacing: -0.01em; }
   .log > .yes > div { padding: 0.6rem 2.6rem 1.2rem; border-radius: 4rem 4rem 0.8rem 4rem; font-size: clamp(5rem, 15vw, 11rem); line-height: 1; letter-spacing: -0.07em; }
-  code { font: 0.9em/1.5 var(--mono); letter-spacing: -0.01em; overflow-wrap: anywhere; }
-  .cmd { display: block; padding: 0.85rem 1.1rem; border-radius: 0.5rem; background: var(--ink); color: var(--ground); }
+  code { font: 0.95em/1.5 var(--mono); overflow-wrap: anywhere; }
+  .cmd { display: block; padding: 0.85rem 1.1rem; border-radius: 0.5rem; background: var(--ink); color: var(--ground); font-weight: 500; }
 
   /* Where the seconds go */
   .steps { display: grid; gap: var(--near); }
   .steps > div { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 4rem; align-items: center; gap: 1rem; }
-  .steps dt { font-weight: 700; letter-spacing: -0.02em; }
+  .steps dt { font-weight: 700; letter-spacing: -0.01em; }
   .steps dd:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   .track { height: 1.5rem; }
   .track i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--ink); margin-left: var(--from); width: var(--for); }
 
   .install { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem; border-radius: var(--radius); background: var(--ink); color: var(--ground); }
-  .install code { flex: 1; min-width: 0; padding: 0.6rem 0.9rem; font-size: var(--small); }
-  button { min-width: 6.5rem; padding: 0.95rem 1.4rem; border: 0; border-radius: calc(var(--radius) - 0.6rem); background: var(--ground); color: var(--ink); font: 700 var(--body)/1.2 var(--sans); letter-spacing: -0.02em; white-space: nowrap; cursor: pointer; transition: background-color 0.2s; }
+  .install code { flex: 1; min-width: 0; padding: 0.6rem 0.9rem; font-size: var(--small); font-weight: 500; }
+  button { min-width: 6.5rem; padding: 0.95rem 1.4rem; border: 0; border-radius: calc(var(--radius) - 0.6rem); background: var(--ground); color: var(--ink); font: 700 var(--body)/1.2 var(--sans); letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; transition: background-color 0.2s; }
   button:hover { background: var(--pale); }
   .install :focus-visible { outline-color: var(--ground); }
   .todo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); list-style: none; counter-reset: step; }
@@ -118,7 +125,7 @@
   /* The details: the point on the left, the rest on the right */
   .rows > div { padding: 1.5rem 0; border-top: 1.5px solid var(--line); }
   .rows > div:last-child { padding-bottom: 0; }
-  .rows dt { font-weight: 700; font-size: var(--lead); line-height: 1.24; letter-spacing: -0.03em; text-wrap: balance; }
+  .rows dt { font-weight: 700; font-size: var(--lead); line-height: 1.24; letter-spacing: -0.01em; text-wrap: balance; }
   .rows dd > * + * { margin-top: var(--near); }
   .never { display: flex; flex-wrap: wrap; gap: 0.35rem 1.4rem; list-style: none; }
   .never code { text-decoration: line-through; text-decoration-thickness: 2px; }
