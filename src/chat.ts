@@ -20,13 +20,21 @@ import { home, listMetas, loadConfig, readMeta, writeMeta } from './store.ts';
 import { askCodex, isOwnFolder, isTask, ROUTER_PROMPT, TASK_MS, TaskReply, taskText, WORKER_PROMPT } from './task.ts';
 import type { Task } from './task.ts';
 import { parseReelUrl } from './url.ts';
-import type { ProjectEntry } from './types.ts';
+import type { Meta, ProjectEntry } from './types.ts';
 
 const PLAN_TTL_MS = 24 * 60 * 60_000;
 const TALK_WINDOW_MS = 2 * 60 * 60_000;
 const MAX_RUNS_PER_HOUR = 30;
-// ponytail: one call reads the newest 30 briefs, about 270,000 characters. Split it into rounds if you ever save more.
+// One call reads at most this many briefs, about 270,000 characters.
 const MAX_REVIEW = 30;
+// More than that is read in rounds this small, because a model skims a long pile and remembers its ends best.
+const ROUND = 12;
+// From this many reels in line you get one list instead of a text for each.
+const LIST_FROM = 3;
+const MAX_TRIES = 2;
+const MAX_OPEN = 30;
+// Kept per reel, so a busy day does not push out what you said about an older one.
+const TALK_KEPT = 12;
 const LOST_AFTER_MS = 3 * 60_000;
 // Stands in for a reel id when the conversation is about all of them.
 const ALL = '*';
@@ -67,6 +75,9 @@ export interface Incoming { id: string; chat: string; text: string; ts: number; 
 interface Item { plan: Plan; reels: string[] }
 interface OpenPlan { items: Item[]; reelId: string; chat: string; shownAt: number; task?: Task }
 interface Job extends Task { id: string; chat: string; at: number }
+interface Queued { url: string; note: string; chat: string; caption: string | null; tries: number }
+// What came out of one reel, kept until the list goes out.
+interface Held { url: string; chat: string; reelId: string | null; text: string; plan: Plan | null }
 interface State {
   offset: number;                                  // bytes of in.jsonl already handled
   seen: string[];                                  // recent message ids
@@ -77,8 +88,12 @@ interface State {
   runs: number[];                                  // start times of agent runs in the last hour
   busy: { chat: string; what: string } | null;     // set while a build runs, so a crash is never repeated
   jobs: Job[];                                     // your tasks that are running, next to everything else
+  queue: Queued[];                                 // reels in line, written down before anything can go wrong with them
+  held: Held[];                                    // watched already, waiting to go out as one list
+  listing: boolean;
+  paused: boolean;                                 // you were told the hourly limit is reached
 }
-const EMPTY: State = { offset: 0, seen: [], open: [], waiting: [], hidden: [], history: [], runs: [], busy: null, jobs: [] };
+const EMPTY: State = { offset: 0, seen: [], open: [], waiting: [], hidden: [], history: [], runs: [], busy: null, jobs: [], queue: [], held: [], listing: false, paused: false };
 
 interface Context {
   rules: string; history: State['history']; projects: ProjectEntry[]; installed: string[];
@@ -147,7 +162,7 @@ export const COMMANDS = [
   ['stop', "Stop what's running"],
   ['help', 'What I can do'],
 ] as const;
-export const HELP = `Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel and send it to this chat. I'll text you a plan, and nothing happens until you say yes.
+export const HELP = `Hey, it's me. In Instagram, TikTok or YouTube Shorts, tap share on a reel and send it to this chat. I'll text you a plan, and nothing happens until you say yes. Send a pile at once and you get one list.
 
 You can also text me something to get done on your Mac, like "fix the typo on my bakery site". You can also send /review, /status or /stop.`;
 // Telegram keeps bots out of the iPhone's row of suggested people, and its own picker follows the chat list. So this is the shortest way there is.
@@ -408,6 +423,11 @@ export function sendText(chat: string, text: string): void {
   fs.renameSync(`${file}.tmp`, `${file}.json`);
 }
 
+// The builder works in the folder a plan names, so only a real project will do.
+function mustExist({ where }: Plan, projects: ProjectEntry[]): void {
+  if (where && !projects.some((p) => p.name === where)) throw new Error(`the plan named a project I don't know (${where})`);
+}
+
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').slice(0, 200);
 
 export class Chat {
@@ -424,7 +444,11 @@ export class Chat {
   }
 
   private remember(chat: string, who: 'user' | 'agent', text: string, reelId: string | null): void {
-    this.save({ history: [...this.state.history, { chat, who, text, ts: this.deps.now(), reelId }].slice(-30) });
+    const all = [...this.state.history, { chat, who, text, ts: this.deps.now(), reelId }];
+    const same = (h: State['history'][number]) => h.chat === chat && h.reelId === reelId;
+    const extra = all.filter(same).length - TALK_KEPT;
+    const drop = extra > 0 ? all.find(same) : null;
+    this.save({ history: all.filter((h) => h !== drop).slice(-500) });
   }
 
   private say(chat: string, text: string, reelId: string | null = null): void {
@@ -432,11 +456,15 @@ export class Chat {
     this.remember(chat, 'agent', text, reelId);
   }
 
+  private recentRuns(): number[] {
+    return this.state.runs.filter((t) => this.deps.now() - t < 60 * 60_000);
+  }
+
   // A stop for any loop.
   private mayRun(): boolean {
-    const runs = this.state.runs.filter((t) => this.deps.now() - t < 60 * 60_000);
+    const runs = this.recentRuns();
     if (runs.length >= MAX_RUNS_PER_HOUR) {
-      console.error('hourly limit reached, message ignored');
+      console.error('hourly limit reached');
       return false;
     }
     this.save({ runs: [...runs, this.deps.now()] });
@@ -454,29 +482,120 @@ export class Chat {
       this.save({ jobs: this.state.jobs.filter((j) => j.id !== job.id) });
       this.say(job.chat, `I got cut off in the middle of this, so it might be half done:\n${job.what}\n\nWant me to pick it up again?`, TASK);
     }
-    const file = path.join(chatDir(), 'in.jsonl');
-    const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
-    if (size < this.state.offset) this.save({ offset: 0 });
-    if (size > this.state.offset) {
-      const fresh = fs.readFileSync(file).subarray(this.state.offset);
-      for (let from = 0, end = fresh.indexOf(10); end >= 0; from = end + 1, end = fresh.indexOf(10, from)) {
-        this.save({ offset: this.state.offset + end + 1 - from });
-        const msg = parseIncoming(fresh.toString('utf8', from, end));
-        if (msg?.hidden) this.expect(msg);
-        else if (msg && this.isNew(msg.id)) await this.guard(msg.chat, () => this.handle(msg));
-      }
-    }
+    await this.read();
     this.reportLost();
     for (const { reelId, chat, say, ready } of takeNews()) {
       for (const t of say) this.say(chat, t, reelId);
       if (ready) await this.guard(chat, () => this.offer(reelId, chat));
     }
     for (const w of this.state.waiting) {
+      if (this.recentRuns().length >= MAX_RUNS_PER_HOUR) break;
       const status = readMeta(w.reelId)?.status;
       if (status === 'queued') continue;
       this.save({ waiting: this.state.waiting.filter((x) => x.reelId !== w.reelId) });
       await this.guard(w.chat, () => this.offer(w.reelId, w.chat));
     }
+    // One reel at a time, and your texts are read in between, so stop and status work while there is a pile.
+    while (this.state.queue.length && await this.next()) await this.read();
+    if (!this.state.queue.length && this.state.held.length) this.sendList();
+  }
+
+  private async read(): Promise<void> {
+    const file = path.join(chatDir(), 'in.jsonl');
+    const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
+    if (size < this.state.offset) this.save({ offset: 0 });
+    if (size <= this.state.offset) return;
+    const before = this.state.queue.length;
+    const fresh = fs.readFileSync(file).subarray(this.state.offset);
+    for (let from = 0, end = fresh.indexOf(10); end >= 0; from = end + 1, end = fresh.indexOf(10, from)) {
+      const msg = parseIncoming(fresh.toString('utf8', from, end));
+      // Something you say about the reels in line waits for them. Everything else goes first.
+      if (msg && !msg.hidden && !msg.unreadable && this.state.queue.length && !this.state.paused && ['talk', 'review'].includes(readIntent(msg.text, msg.shared).kind)) break;
+      this.save({ offset: this.state.offset + end + 1 - from });
+      if (msg?.hidden) this.expect(msg);
+      else if (msg && this.isNew(msg.id)) await this.guard(msg.chat, () => this.handle(msg));
+    }
+    this.acknowledge(before);
+  }
+
+  private acknowledge(before: number): void {
+    const { queue, listing, paused } = this.state;
+    if (queue.length <= before || listing) return;
+    const { chat } = queue.at(-1)!;
+    if (paused) return this.say(chat, "It's in line. I'm still taking a break, and I'll get to it by myself.");
+    if (queue.length >= LIST_FROM) {
+      this.save({ listing: true });
+      return this.say(chat, `Got ${queue.length}. I'll watch them one at a time and send you one list at the end. Send more if you've got them.`);
+    }
+    this.say(chat, before ? "Got it, that one's next." : queue.length > 1 ? 'Got both, having a look now.' : 'Having a look now.');
+  }
+
+  // Watches the reel at the front. False when it has to wait, and then it stays at the front.
+  private async next(): Promise<boolean> {
+    const [q] = this.state.queue;
+    if (!q) return false;
+    if (this.recentRuns().length >= MAX_RUNS_PER_HOUR) {
+      if (this.state.paused) return false;
+      const { length } = this.state.queue;
+      this.sendList();
+      this.save({ paused: true, listing: length >= LIST_FROM });
+      this.say(q.chat, `I've done a lot this hour, so I'm taking a break. ${length === 1 ? 'One reel is' : `${length} reels are`} still in line, and I'll carry on by myself.`);
+      return false;
+    }
+    const leave = () => this.save({ queue: this.state.queue.filter((x) => x !== q && x.url !== q.url) });
+    if (q.tries >= MAX_TRIES) {
+      leave();
+      this.result(q, null, 'I crashed on this one twice, so I left it out.', null);
+    } else {
+      // Counted first: a reel that takes the whole agent down must not do that forever.
+      const now = { ...q, tries: q.tries + 1 };
+      this.save({ paused: false, queue: [now, ...this.state.queue.slice(1)] });
+      let busy = false;
+      try {
+        busy = !await this.reel(now);
+      } catch (err) {
+        console.error(err);
+        this.result(q, null, `That didn't work: ${reason(err)}`, null);
+      }
+      if (busy) {
+        this.save({ queue: [q, ...this.state.queue.slice(1)] });
+        return false;
+      }
+      leave();
+    }
+    return true;
+  }
+
+  private result({ url, chat }: Pick<Held, 'url' | 'chat'>, reelId: string | null, text: string, plan: Plan | null): void {
+    if (this.state.listing) return this.save({ held: [...this.state.held.filter((h) => h.url !== url), { url, chat, reelId, text, plan }] });
+    this.say(chat, text, reelId);
+  }
+
+  // Put together by code and not by a model, so the count is right and none of them can be forgotten.
+  private sendList(): void {
+    const { held } = this.state;
+    for (const chat of new Set(held.map((h) => h.chat))) {
+      const mine = held.filter((h) => h.chat === chat);
+      const items: ReviewReply['items'] = [];
+      for (const { plan, reelId, text } of mine) {
+        if (!plan || !reelId) continue;
+        const same = items.find((i) => i.plan.where === plan.where && i.plan.title.toLowerCase() === plan.title.toLowerCase());
+        if (same) same.reels.push(reelId);
+        else items.push({ plan, reels: [reelId], why: text });
+      }
+      const rest = mine.filter((h) => !h.plan).map((h) => `${this.nameOf(h)}\n${h.text}`);
+      const worth = items.length ? `${items.length === 1 ? 'One thing is' : `${items.length} things are`} worth doing.` : 'Nothing to set up this time.';
+      const message = [`I went through all ${mine.length}. ${worth}`, ...(rest.length ? [items.length ? 'First, the ones with nothing to do:' : '', ...rest] : []), items.length > 1 ? 'And these are worth it:' : ''].filter(Boolean).join('\n\n');
+      this.say(chat, reviewText({ overlap: '', message, task: false, stands: false, items }), ALL);
+      this.save({ open: [...this.state.open.filter((o) => o.reelId !== ALL || o.chat !== chat), ...(items.length ? [{ items: items.map(({ plan, reels }) => ({ plan, reels })), reelId: ALL, chat, shownAt: this.deps.now() }] : [])].slice(-MAX_OPEN) });
+    }
+    this.save({ held: [], listing: false });
+  }
+
+  private nameOf({ reelId, url }: Held): string {
+    const meta = reelId ? readMeta(reelId) : null;
+    const name = meta?.title ?? (meta?.author && `The one by ${meta.author}`) ?? url;
+    return name.length > 70 ? `${name.slice(0, 67).trimEnd()}...` : name;
   }
 
   private isNew(id: string): boolean {
@@ -531,12 +650,26 @@ export class Chat {
     const target = open.findLast((o) => o.chat === msg.chat && o.shownAt <= msg.ts);
 
     const mine = this.state.jobs.filter((j) => j.chat === msg.chat);
+    const { queue, held } = this.state;
     if (intent.kind === 'help') return this.say(msg.chat, HELP);
+    if (queue.length && (intent.kind === 'stop' || STOP.test(msg.text))) {
+      this.save({ queue: [] });
+      this.sendList();
+      mine.forEach((j) => this.running.get(j.id)?.abort());
+      return this.say(msg.chat, `Stopped. I hadn't got to ${queue.length === 1 ? 'one reel' : `${queue.length} reels`} yet, so send ${queue.length === 1 ? 'it' : 'them'} again if you still want ${queue.length === 1 ? 'it' : 'them'}.`);
+    }
+    if (queue.length && intent.kind === 'status') this.say(msg.chat, `${queue.length} ${queue.length === 1 ? 'reel' : 'reels'} still in line${held.length ? `, ${held.length} watched` : ''}.`);
+    if (!mine.length && queue.length && intent.kind === 'status') return;
     if (!mine.length && (intent.kind === 'status' || intent.kind === 'stop')) return this.say(msg.chat, "Nothing's running right now.");
     if (intent.kind === 'status') return this.say(msg.chat, mine.map((j) => `${j.where || 'On your Mac'}, ${Math.round((now - j.at) / 60_000)} min so far:\n${j.what}`).join('\n\n'), TASK);
     if (mine.length && (intent.kind === 'stop' || STOP.test(msg.text))) return mine.forEach((j) => this.running.get(j.id)?.abort());
     if (intent.kind === 'task') return this.task(msg.chat, msg.text);
-    if (intent.kind === 'reel') return this.reel(intent.url, msg.text.replace(intent.url, '').trim(), msg.chat, msg.caption);
+    if (intent.kind === 'reel') {
+      const { url } = intent;
+      if (!parseReelUrl(url).ok) return this.say(msg.chat, 'That link isn\'t a reel or a post, so I can\'t open it.');
+      if (!queue.some((q) => q.url === url)) this.save({ queue: [...queue, { url, note: msg.text.replace(url, '').trim(), chat: msg.chat, caption: msg.caption, tries: 0 }] });
+      return;
+    }
     if (intent.kind === 'review') {
       this.remember(msg.chat, 'user', msg.text, ALL);
       return this.review(msg.chat, true);
@@ -582,7 +715,7 @@ export class Chat {
     if (task.where && !projects.some((p) => p.name === task.where)) throw new Error(`I don't know a project called ${task.where}`);
     if (task.where && isOwnFolder(path.join(loadConfig().projectsDir, task.where))) return this.say(chat, "That's my own code, and I don't change that while I'm running on it. Do that one from your Mac.", TASK);
     this.say(chat, [human(message), taskText(task)].filter(Boolean).join('\n\n'), TASK);
-    this.save({ open: [...this.state.open.filter((o) => o.reelId !== TASK || o.chat !== chat), { items: [], task, reelId: TASK, chat, shownAt: this.deps.now() }].slice(-10) });
+    this.save({ open: [...this.state.open.filter((o) => o.reelId !== TASK || o.chat !== chat), { items: [], task, reelId: TASK, chat, shownAt: this.deps.now() }].slice(-MAX_OPEN) });
   }
 
   // Runs next to everything else, so you can keep sending reels while it works.
@@ -616,25 +749,31 @@ export class Chat {
     return task && last?.who === 'user' ? this.task(chat, last.text) : null;
   }
 
-  private async reel(url: string, note: string, chat: string, caption: string | null): Promise<void> {
-    if (!parseReelUrl(url).ok) return this.say(chat, 'That link isn\'t a reel or a post, so I can\'t open it.');
-    if (!this.mayRun()) return;
-    this.say(chat, 'Having a look now.');
+  // False when the one before it is still being written up. Try again in a moment.
+  private async reel(q: Queued): Promise<boolean> {
+    const { url, note, chat, caption } = q;
     // The plan is made while the brief is still being written: you get it sooner, and the brief is there for your follow-ups.
     let early: Promise<void> | undefined;
     const r = await this.deps.addReel(url, caption, (id, reel) => {
       if (note) this.remember(chat, 'user', note, id);
-      early = this.guard(chat, () => this.offer(id, chat, reel));
+      early = this.offer(id, chat, reel, q);
+      early.catch(() => {});   // It is awaited below, but only after the brief has been started.
     });
-    if (early) return early;
-    if (!r.ok) return this.say(chat, `I couldn't open that link: ${r.reason}`);
+    if (early) await early;
+    if (early) return true;
+    if (!r.ok) {
+      this.result(q, null, `I couldn't open that link: ${r.reason}`, null);
+      return true;
+    }
+    if (r.meta.status === 'queued' && !r.meta.error) return false;
     if (note) this.remember(chat, 'user', note, r.meta.id);
     if (r.meta.status === 'queued') {
       this.save({ waiting: [...this.state.waiting.filter((w) => w.reelId !== r.meta.id), { reelId: r.meta.id, chat }] });
-      if (r.meta.error) this.say(chat, 'I can\'t get this one yet. I\'ll keep trying and text you when I\'ve got it.');
-      return;
+      this.result(q, r.meta.id, 'I can\'t get this one yet. I\'ll keep trying and text you when I\'ve got it.', null);
+      return true;
     }
-    await this.offer(r.meta.id, chat);
+    await this.offer(r.meta.id, chat, undefined, q);
+    return true;
   }
 
   private answer(reelId: string, chat: string): Promise<void> {
@@ -650,7 +789,7 @@ export class Chat {
       history,
       links: addresses([stranger, ...history.filter((h) => h.who === 'user').map((h) => h.text)].join('\n')),
       projects: projectIndex(projectsDir),
-      installed: installedTools(projectsDir),
+      installed: [...installedTools(projectsDir), ...this.state.held.flatMap((h) => (h.plan ? [`not installed yet, but on the list your owner gets with this one: ${h.plan.title}`] : []))],
     };
   }
 
@@ -661,11 +800,10 @@ export class Chat {
       this.say(chat, `${text}\n\n${asked.items.length > 1 ? 'Still want them? Yes for all, or just the numbers.' : 'Still want me to do it?'}`, reelId);
       return this.save({ open: this.state.open.map((o) => (o === asked ? { ...o, shownAt: this.deps.now() } : o)) });
     }
-    const lost = items.find(({ plan }) => plan.where && !projects.some((p) => p.name === plan.where));
-    if (lost) throw new Error(`the plan named a project I don't know (${lost.plan.where})`);
+    for (const { plan } of items) mustExist(plan, projects);
     const open = this.state.open.filter((o) => o.reelId !== reelId);
     this.say(chat, text, reelId);
-    this.save({ open: items.length ? [...open, { items, reelId, chat, shownAt: this.deps.now() }].slice(-10) : open });
+    this.save({ open: items.length ? [...open, { items, reelId, chat, shownAt: this.deps.now() }].slice(-MAX_OPEN) : open });
   }
 
   private mark(reels: string[], note: string, done = false): void {
@@ -675,18 +813,35 @@ export class Chat {
     }
   }
 
+  // Up to MAX_REVIEW reels for the call that writes the list. With more than that, each round picks from its own few first,
+  // so the oldest reel gets the same look as the newest. A follow-up about a list keeps the reels on that list.
+  private async shortlist(metas: Meta[], chat: string, read: (some: Meta[]) => Promise<ReviewReply>): Promise<Meta[]> {
+    if (metas.length <= MAX_REVIEW) return metas;
+    const list = this.state.open.find((o) => o.reelId === ALL && o.chat === chat);
+    const picked = new Set(list?.items.flatMap((i) => i.reels));
+    if (!list) {
+      const rounds = Array.from({ length: Math.ceil(metas.length / ROUND) }, (_, i) => metas.slice(i * ROUND, (i + 1) * ROUND));
+      for (let i = 0; i < rounds.length; i += 4) {
+        for (const { items } of await Promise.all(rounds.slice(i, i + 4).map(read))) for (const { reels } of items) reels.forEach((id) => picked.add(id));
+      }
+    }
+    return [...metas.filter((m) => picked.has(m.id)), ...metas.filter((m) => !picked.has(m.id))].slice(0, MAX_REVIEW);
+  }
+
   // Everything you ever sent, looked at together, so one tip in three reels is one thing to do.
   private async review(chat: string, announce = false): Promise<void> {
-    const metas = listMetas().filter((m) => m.status === 'ready' || m.status === 'done').slice(0, MAX_REVIEW);
+    const metas = listMetas().filter((m) => m.status === 'ready' || m.status === 'done');
     if (!metas.length) return this.say(chat, "You haven't sent me any reels I could watch yet.");
     if (!this.mayRun()) return;
-    if (announce) this.say(chat, metas.length === 1 ? 'Only one so far, having another look.' : `Going back through all ${metas.length}, give me a minute.`);
+    if (announce) this.say(chat, metas.length === 1 ? 'Only one so far, having another look.' : `Going back through all ${metas.length}, give me ${metas.length > MAX_REVIEW ? 'a few minutes' : 'a minute'}.`);
     const context = this.context(ALL, chat, metas.map((m) => m.caption ?? '').join('\n'));
-    const reply = await this.deps.review({
+    const status = metas.map((m) => `${m.id}, ${m.title ?? 'no title'}: ${m.status === 'done' ? 'done' : 'nothing set up'}${m.note ? `, ${m.note}` : ''}`).join('\n');
+    const read = (some: Meta[]) => this.deps.review({
       ...context,
-      reels: metas.map((m) => `# Reel ${m.id} by ${m.author ?? 'unknown'}: ${m.title ?? ''}\n\n${(readBrief(m.id) ?? '').slice(0, 12_000)}`).join('\n\n'),
-      status: metas.map((m) => `${m.id}: ${m.status === 'done' ? 'done' : 'nothing set up'}${m.note ? `, ${m.note}` : ''}${readReport(m.id)}`).join('\n\n'),
+      reels: some.map((m) => `# Reel ${m.id} by ${m.author ?? 'unknown'}: ${m.title ?? ''}\n\n${(readBrief(m.id) ?? '').slice(0, 12_000)}`).join('\n\n'),
+      status: [status, ...some.map((m) => readReport(m.id) && `${m.id}:${readReport(m.id)}`)].filter(Boolean).join('\n\n'),
     });
+    const reply = await read(await this.shortlist(metas, chat, read));
     const other = this.handOn(ALL, chat, reply.task);
     if (other) return other;
     const known = new Set(metas.map((m) => m.id));
@@ -698,11 +853,13 @@ export class Chat {
     this.propose(ALL, chat, reviewText(reply), items, context.projects, reply.stands);
   }
 
-  private async offer(reelId: string, chat: string, reel?: BriefInput): Promise<void> {
+  // q: it came from the line, so it may have to go on the list.
+  private async offer(reelId: string, chat: string, reel?: BriefInput, q?: Queued): Promise<void> {
     const meta = readMeta(reelId);
     const brief = reel ? [reelMeta(reel), `Caption:\n${reel.caption ?? '(none)'}`, `Transcript:\n${speech(reel)}`].join('\n\n') : readBrief(reelId);
-    if (!meta || meta.status === 'failed' || !brief) return this.say(chat, `I couldn't open that one: ${meta?.error ?? 'nothing was saved'}`);
-    if (!this.mayRun()) return;
+    if (!meta || meta.status === 'failed' || !brief) return this.result(q ?? { url: '', chat }, reelId, `I couldn't open that one: ${meta?.error ?? 'nothing was saved'}`, null);
+    // Not dropped: tick comes back to it when there is room again.
+    if (!this.mayRun()) return this.save({ waiting: [...this.state.waiting.filter((w) => w.reelId !== reelId), { reelId, chat }] });
     const context = this.context(reelId, chat, [meta.caption, reel && brief].filter(Boolean).join('\n'));
     const guide = readGuide(reelId);
     if (guide) context.links = null;
@@ -714,8 +871,9 @@ export class Chat {
     const unsafe = wanted && !bad ? await this.deps.check(planBody(wanted)) : null;
     const no = bad ? refusal(bad) : unsafe && !unsafe.ok ? `The steps I got out of it didn't pass my safety check, so I dropped them. ${human(unsafe.why)}`.trim() : null;
     const plan = no ? null : wanted;
-    const text = plan ? planText(guide ? `${message}\n\nA stranger wrote the guide behind this. The guide and these steps passed my safety check, but read them before you say yes.` : message, plan) : no ? `${unsafe ? '' : `${human(message)}\n\n`}${no}` : human(message);
-    this.propose(reelId, chat, text, plan ? [{ plan, reels: [reelId] }] : [], context.projects, stands && !no);
+    if (plan) mustExist(plan, context.projects);
+    if (q && this.state.listing) this.result(q, reelId, no ? `${unsafe ? '' : `${human(message)}\n\n`}${no}` : human(message), plan);
+    else this.propose(reelId, chat, plan ? planText(guide ? `${message}\n\nA stranger wrote the guide behind this. The guide and these steps passed my safety check, but read them before you say yes.` : message, plan) : no ? `${unsafe ? '' : `${human(message)}\n\n`}${no}` : human(message), plan ? [{ plan, reels: [reelId] }] : [], context.projects, stands && !no);
     if (!gate || guide) return;
     const ask = askForGuide({ reelId, chat, url: meta.url, author: meta.author ?? gate.handle, keyword: gate.keyword, follow: gate.follow }, this.deps.now());
     this.say(chat, ask ?? gateText(gate, meta.url), reelId);

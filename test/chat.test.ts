@@ -526,3 +526,122 @@ test('only the words of the reel and your own texts say which addresses may be o
   await chat.tick();
   assert.deepEqual(links, [[], ['https://good.example/x']]);
 });
+
+const link = (id: string) => `https://www.instagram.com/reel/${id}/`;
+
+test('a pile of reels becomes one list, every reel is on it, and numbers pick from it', async () => {
+  const chat = new Chat(deps({
+    plan: async ({ brief }) => ({ overlap: '', message: `about ${brief}`, task: false, stands: false, plan: brief === 'R2' ? null : plan(brief === 'R4' ? 'R1' : brief), gate: null }),
+  }));
+  for (const id of ['R1', 'R2', 'R3', 'R4']) text(link(id));
+  await chat.tick();
+  assert.equal(replies().length, 2, 'one hello and one list');
+  assert.match(replies()[0]!, /^Got 4\. /);
+  const list = replies()[1]!;
+  assert.match(list, /^I went through all 4\. 2 things are worth doing\./);
+  assert.match(list, /nothing to do:\n\nR2\nabout R2/);
+  assert.match(list, /1\) R1: about R1[\s\S]*2\) R3: about R3[\s\S]*just the numbers you want\.$/);
+  now += 1000;
+  text('2');
+  await chat.tick();
+  assert.deepEqual(built, ['R3']);
+  now += 1000;
+});
+
+test('the same thing in two reels of a pile is built once and marks both', async () => {
+  const chat = new Chat(deps({ plan: async () => ({ overlap: '', message: 'm', task: false, stands: false, plan: plan('Same'), gate: null }) }));
+  for (const id of ['R1', 'R2', 'R3']) text(link(id));
+  await chat.tick();
+  now += 1000;
+  text('yes');
+  await chat.tick();
+  assert.deepEqual(built, ['Same']);
+  assert.deepEqual(['R1', 'R2', 'R3'].map((id) => readMeta(id)!.status), ['done', 'done', 'done']);
+});
+
+test('the hourly limit pauses the pile and never drops a reel', async () => {
+  const seen: string[] = [];
+  const base = deps();
+  const chat = new Chat(deps({ plan: async (input) => { seen.push(input.brief); return base.plan(input); } }));
+  for (let i = 0; i < 40; i++) text(link(`P${i}`));
+  await chat.tick();
+  assert.equal(seen.length, 30);
+  assert.match(replies().at(-1)!, /taking a break\. 10 reels are still in line/);
+  const said = replies().length;
+  await chat.tick();
+  assert.equal(replies().length, said, 'the break is said once');
+  now += 61 * 60_000;
+  await new Chat(chat.deps).tick();
+  assert.deepEqual(seen, Array.from({ length: 40 }, (_, i) => `P${i}`));
+  assert.match(replies().at(-1)!, /^I went through all 10\./);
+});
+
+test('a crash in the middle of a pile picks up where it was, and a reel that keeps crashing is left out', async () => {
+  const stuck = deps({ addReel: async (url, ...rest) => (url.includes('R2') ? new Promise(() => {}) : deps().addReel(url, ...rest)) });
+  for (const id of ['R1', 'R2', 'R3']) text(link(id));
+  for (let i = 0; i < 2; i++) {
+    void new Chat(stuck).tick();
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  await new Chat(stuck).tick();
+  assert.match(replies().at(-1)!, /^I went through all 3\.[\s\S]*crashed on this one twice[\s\S]*1\) R1[\s\S]*2\) R3/);
+  assert.equal(replies().length, 2);
+});
+
+test('stop empties the line, shows what was watched, and says how many are left', async () => {
+  const chat = new Chat(deps({ addReel: async (url, ...rest) => { if (url.includes('R2')) text('stop'); return deps().addReel(url, ...rest); } }));
+  for (const id of ['R1', 'R2', 'R3', 'R4']) text(link(id));
+  await chat.tick();
+  assert.match(replies().at(-2)!, /^I went through all 2\./);
+  assert.match(replies().at(-1)!, /hadn't got to 2 reels/);
+  assert.equal(readMeta('R3'), null);
+});
+
+test('a plan on a list may not name a folder that is not a project', async () => {
+  const chat = new Chat(deps({ plan: async ({ brief }) => ({ overlap: '', message: 'm', task: false, stands: false, plan: { ...plan(brief), where: '../../etc' }, gate: null }) }));
+  for (const id of ['R1', 'R2', 'R3']) text(link(id));
+  await chat.tick();
+  now += 1000;
+  text('yes');
+  await chat.tick();
+  assert.deepEqual(built, []);
+  assert.match(replies()[1]!, /I don't know/);
+});
+
+test('a comment on a reel in line waits for that reel', async () => {
+  const chat = new Chat(deps());
+  text(A);
+  text('only the first tool please');
+  await chat.tick();
+  assert.equal(planned.length, 2);
+  assert.ok(planned[1]!.includes('only the first tool please'));
+});
+
+test('a busy day does not push out what was said about an older reel', async () => {
+  const chat = new Chat(deps());
+  text(A);
+  await chat.tick();
+  for (let i = 0; i < 25; i++) { text(link(`Q${i}`)); await chat.tick(); }
+  assert.ok(chat.state.history.some((h) => h.reelId === 'AAA'));
+});
+
+test('a review of more reels than one call can hold still reads every one', async () => {
+  for (let i = 0; i < 40; i++) {
+    const id = `V${String(i).padStart(2, '0')}`;
+    writeMeta({ ...newMeta(id, link(id), new Date(now + i)), status: 'ready', title: id });
+    fs.writeFileSync(path.join(reelDir(id), 'brief.md'), id);
+  }
+  const read: string[][] = [];
+  const chat = new Chat(deps({ review: async ({ reels }) => {
+    const ids = [...reels.matchAll(/^# Reel (\w+)/gm)].map((m) => m[1]!);
+    read.push(ids);
+    return { overlap: '', message: 'm', task: false, stands: false, items: ids.includes('V00') ? [{ reels: ['V00'], why: 'w', plan: plan('Oldest') }] : [] };
+  } }));
+  text('review my reels');
+  await chat.tick();
+  const rounds = read.slice(0, -1);
+  assert.deepEqual(rounds.flat().sort(), Array.from({ length: 40 }, (_, i) => `V${String(i).padStart(2, '0')}`));
+  assert.ok(rounds.every((r) => r.length <= 12));
+  assert.equal(read.at(-1)![0], 'V00', 'what a round picked is read again for the list');
+  assert.match(replies().at(-1)!, /Oldest/);
+});
